@@ -1,0 +1,7 @@
+{
+  "name": "olla — Stack-smart kitchenware",
+  "description": "olla stack-smart kitchenware landing page with balloon-drop folding grill pan interactive scroll experience.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
