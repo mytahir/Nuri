@@ -36,6 +36,8 @@ import {
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+export const FIREBASE_AUTH_SETTINGS_URL = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
 
 const googleProvider = new GoogleAuthProvider();
 
@@ -120,9 +122,34 @@ export function subscribeAuthState(callback: (user: User | null) => void): () =>
 
 export async function signInCustomerWithGoogle(accountType: AccountType = 'client'): Promise<User> {
   googleProvider.setCustomParameters({ prompt: 'select_account' });
-  const res = await signInWithPopup(auth, googleProvider);
-  await upsertCustomerProfile(res.user, accountType);
-  return res.user;
+  try {
+    const res = await signInWithPopup(auth, googleProvider);
+    await upsertCustomerProfile(res.user, accountType);
+    return res.user;
+  } catch (err: unknown) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    const msg = err instanceof Error ? err.message : String(err);
+
+    if (code === 'auth/unauthorized-domain' || msg.includes('auth/unauthorized-domain')) {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      const domainError = new Error(
+        `AUTH_UNAUTHORIZED_DOMAIN: "${host}" is not yet in Firebase Authorized Domains for project "${FIREBASE_PROJECT_ID}".`
+      );
+      domainError.name = 'UnauthorizedDomainError';
+      throw domainError;
+    }
+
+    if (code === 'auth/popup-blocked') {
+      throw new Error(
+        'Google Sign-In popup was blocked by your browser. Please allow popups for this site and try again.'
+      );
+    }
+
+    throw err;
+  }
 }
 
 export async function signOutCustomer(): Promise<void> {

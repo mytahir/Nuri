@@ -31,6 +31,8 @@ import {
   StoreRequestStatus,
 } from '../types/spaceScan';
 import {
+  FIREBASE_AUTH_SETTINGS_URL,
+  FIREBASE_PROJECT_ID,
   getMyBusinessProfile,
   getUserAccountType,
   saveBusinessProfile,
@@ -63,6 +65,7 @@ export const AccountAndBusinessModal: React.FC = () => {
   const [authBusy, setAuthBusy] = useState<'client' | 'business' | null>(null);
   const [formBusy, setFormBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const [pendingClientCallback, setPendingClientCallback] = useState<(() => void) | null>(null);
 
   // Business Registration Form State
@@ -396,10 +399,48 @@ export const AccountAndBusinessModal: React.FC = () => {
         </div>
 
         <div className="p-5 sm:p-7">
-          {errorMsg && (
-            <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800">
-              {errorMsg}
+          {errorMsg && errorMsg.startsWith('AUTH_UNAUTHORIZED_DOMAIN:') ? (
+            <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-[#141a4a]">
+              <div className="font-semibold text-amber-950">
+                Authorize this domain in Firebase Authentication
+              </div>
+              <p className="mt-1 leading-relaxed text-amber-900">
+                Google Sign-In is blocked on external deployments (such as Vercel) until the hostname is added to Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized domains for project{' '}
+                <strong>{FIREBASE_PROJECT_ID}</strong>.
+              </p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <code className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-[#141a4a]">
+                  {typeof window !== 'undefined' ? window.location.hostname : ''}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== 'undefined' && navigator.clipboard) {
+                      navigator.clipboard.writeText(window.location.hostname).catch(() => {});
+                      setCopiedDomain(true);
+                      setTimeout(() => setCopiedDomain(false), 2000);
+                    }
+                  }}
+                  className="rounded-lg border border-[#141a4a] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#141a4a] hover:bg-[#f4f2eb]"
+                >
+                  {copiedDomain ? 'Copied' : 'Copy Domain'}
+                </button>
+                <a
+                  href={FIREBASE_AUTH_SETTINGS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#141a4a] px-3 py-1 text-[11px] font-semibold text-[#f7d23a] hover:bg-[#232c75]"
+                >
+                  Open Firebase Authorized Domains <ArrowRight className="h-3 w-3" />
+                </a>
+              </div>
             </div>
+          ) : (
+            errorMsg && (
+              <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800">
+                {errorMsg}
+              </div>
+            )
           )}
 
           {/* VIEW 1: DUAL GOOGLE SIGN-IN OPTIONS (nuur Client vs nuur Business) */}
