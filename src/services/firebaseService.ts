@@ -1,0 +1,488 @@
+import { initializeApp, getApps } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged,
+  User,
+} from 'firebase/auth';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  getDocFromServer,
+  setDoc,
+  updateDoc,
+  getDocs,
+  deleteDoc,
+  collection,
+  query,
+  where,
+  writeBatch,
+  onSnapshot,
+} from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  AccountType,
+  BusinessCategory,
+  CapturedScanPhoto,
+  RegisteredBusiness,
+  SpaceScanRecord,
+  StoreClientRequest,
+  StoreRequestStatus,
+} from '../types/spaceScan';
+
+const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+const googleProvider = new GoogleAuthProvider();
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId: string | undefined;
+    email: string | null | undefined;
+    emailVerified: boolean | undefined;
+    isAnonymous: boolean | undefined;
+    tenantId: string | null | undefined;
+    providerInfo: Array<{ providerId: string; email: string | null }>;
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((p) => ({
+          providerId: p.providerId,
+          email: p.email,
+        })) || [],
+    },
+  };
+  const serialized = JSON.stringify(errInfo);
+  console.error('Firestore Error:', serialized);
+  throw new Error(serialized);
+}
+
+let bootTested = false;
+export async function verifyFirestoreConnection(): Promise<boolean> {
+  if (bootTested) return true;
+  bootTested = true;
+  try {
+    await getDocFromServer(doc(db, 'scans', '__health_ping__'));
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Firestore client appears offline. Check configuration or network.');
+      return false;
+    }
+    return true;
+  }
+}
+
+export function subscribeAuthState(callback: (user: User | null) => void): () => void {
+  return onAuthStateChanged(auth, async (user) => {
+    if (user) {
+      try {
+        await upsertCustomerProfile(user);
+      } catch (err) {
+        console.warn('Could not sync customer profile:', err);
+      }
+    }
+    callback(user);
+  });
+}
+
+export async function signInCustomerWithGoogle(accountType: AccountType = 'client'): Promise<User> {
+  googleProvider.setCustomParameters({ prompt: 'select_account' });
+  const res = await signInWithPopup(auth, googleProvider);
+  await upsertCustomerProfile(res.user, accountType);
+  return res.user;
+}
+
+export async function signOutCustomer(): Promise<void> {
+  await signOut(auth);
+}
+
+async function upsertCustomerProfile(user: User, preferredAccountType?: AccountType): Promise<void> {
+  const path = `users/${user.uid}`;
+  const userRef = doc(db, 'users', user.uid);
+  const now = new Date().toISOString();
+
+  const displayName = user.displayName ? user.displayName.slice(0, 120) : null;
+  const photoURL = user.photoURL ? user.photoURL.slice(0, 1000) : null;
+  const email = (user.email || `${user.uid}@nuur.customer`).slice(0, 320);
+
+  try {
+    const existing = await getDoc(userRef);
+    const existingData = existing.exists() ? existing.data() : null;
+    const createdAt =
+      existingData && typeof existingData.createdAt === 'string'
+        ? (existingData.createdAt as string)
+        : now;
+    const accountType: AccountType =
+      preferredAccountType ||
+      (existingData?.accountType === 'business' || existingData?.accountType === 'client'
+        ? (existingData.accountType as AccountType)
+        : 'client');
+
+    await setDoc(userRef, {
+      uid: user.uid,
+      email,
+      displayName,
+      photoURL,
+      accountType,
+      createdAt,
+      updatedAt: now,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function getUserAccountType(uid: string): Promise<AccountType> {
+  const path = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    const val = snap.data()?.accountType;
+    return val === 'business' ? 'business' : 'client';
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function getMyBusinessProfile(uid: string): Promise<RegisteredBusiness | null> {
+  const path = `businesses/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'businesses', uid));
+    if (!snap.exists()) return null;
+    return snap.data() as RegisteredBusiness;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function saveBusinessProfile(
+  user: User,
+  input: {
+    businessName: string;
+    category: BusinessCategory;
+    city: string;
+    contactEmail: string;
+    phone?: string;
+    description?: string;
+  }
+): Promise<RegisteredBusiness> {
+  const path = `businesses/${user.uid}`;
+  const now = new Date().toISOString();
+
+  try {
+    const existing = await getDoc(doc(db, 'businesses', user.uid));
+    const createdAt =
+      existing.exists() && typeof existing.data()?.createdAt === 'string'
+        ? (existing.data().createdAt as string)
+        : now;
+
+    const payload: RegisteredBusiness = {
+      businessId: user.uid,
+      ownerId: user.uid,
+      businessName: input.businessName.trim().slice(0, 120),
+      category: input.category,
+      city: input.city.trim().slice(0, 80),
+      contactEmail: (input.contactEmail.trim() || user.email || `${user.uid}@nuur.business`).slice(0, 320),
+      phone: (input.phone || '').trim().slice(0, 40),
+      description: (input.description || '').trim().slice(0, 600),
+      status: 'active',
+      createdAt,
+      updatedAt: now,
+    };
+
+    await setDoc(doc(db, 'businesses', user.uid), payload);
+    await upsertCustomerProfile(user, 'business');
+    return payload;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function listRegisteredBusinesses(): Promise<RegisteredBusiness[]> {
+  const path = 'businesses';
+  try {
+    const q = query(collection(db, 'businesses'), where('status', '==', 'active'));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as RegisteredBusiness)
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export function subscribeMyStoreRequests(
+  businessId: string,
+  onChange: (requests: StoreClientRequest[]) => void
+): () => void {
+  const path = 'store_requests';
+  const q = query(collection(db, 'store_requests'), where('businessId', '==', businessId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as StoreClientRequest)
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      onChange(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function updateStoreRequestStatus(
+  requestId: string,
+  status: StoreRequestStatus
+): Promise<void> {
+  const path = `store_requests/${requestId}`;
+  try {
+    await updateDoc(doc(db, 'store_requests', requestId), {
+      status,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+async function shrinkThumbnailForNotification(dataUrl: string): Promise<string> {
+  if (dataUrl.length <= 75000) return dataUrl;
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Image load error'));
+      el.src = dataUrl;
+    });
+    const maxW = 480;
+    const scale = Math.min(1, maxW / Math.max(1, img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(80, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(60, Math.round(img.naturalHeight * scale));
+    const ctx = c.getContext('2d');
+    if (!ctx) return dataUrl.slice(0, 75000);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.65);
+  } catch {
+    return dataUrl;
+  }
+}
+
+export async function saveCustomerScan(
+  user: User,
+  scan: SpaceScanRecord,
+  photos: CapturedScanPhoto[]
+): Promise<SpaceScanRecord> {
+  const now = new Date().toISOString();
+  const payload: SpaceScanRecord = {
+    ...scan,
+    customerId: user.uid,
+    photoCount: photos.length,
+    updatedAt: now,
+    createdAt: scan.createdAt || now,
+  };
+
+  const scanPath = `scans/${payload.scanId}`;
+  try {
+    await setDoc(doc(db, 'scans', payload.scanId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, scanPath);
+  }
+
+  const photosColRef = collection(db, 'scans', payload.scanId, 'photos');
+  try {
+    const existingSnap = await getDocs(query(photosColRef, where('customerId', '==', user.uid)));
+    const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+    const desiredIds = new Set(photos.map((p) => p.photoId));
+    const batch = writeBatch(db);
+    let hasOps = false;
+
+    existingSnap.docs.forEach((d) => {
+      if (!desiredIds.has(d.id)) {
+        batch.delete(d.ref);
+        hasOps = true;
+      }
+    });
+
+    photos.forEach((p) => {
+      if (!existingIds.has(p.photoId)) {
+        const pRef = doc(db, 'scans', payload.scanId, 'photos', p.photoId);
+        batch.set(pRef, {
+          ...p,
+          scanId: payload.scanId,
+          customerId: user.uid,
+        });
+        hasOps = true;
+      }
+    });
+
+    if (hasOps) {
+      await batch.commit();
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `${scanPath}/photos`);
+  }
+
+  return payload;
+}
+
+export async function listCustomerScans(customerId: string): Promise<SpaceScanRecord[]> {
+  const path = 'scans';
+  try {
+    const q = query(collection(db, 'scans'), where('customerId', '==', customerId));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => d.data() as SpaceScanRecord);
+    return items.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function loadScanPhotos(scanId: string): Promise<CapturedScanPhoto[]> {
+  const path = `scans/${scanId}/photos`;
+  try {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return [];
+    const q = query(collection(db, 'scans', scanId, 'photos'), where('customerId', '==', uid));
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => d.data() as CapturedScanPhoto);
+    return list.sort((a, b) => (a.capturedAt || '').localeCompare(b.capturedAt || ''));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function deleteCustomerScan(scanId: string): Promise<void> {
+  const scanPath = `scans/${scanId}`;
+  try {
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      const q = query(collection(db, 'scans', scanId, 'photos'), where('customerId', '==', uid));
+      const photosSnap = await getDocs(q);
+      if (!photosSnap.empty) {
+        const batch = writeBatch(db);
+        photosSnap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    }
+    await deleteDoc(doc(db, 'scans', scanId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, scanPath);
+  }
+}
+
+export async function submitQuotationRequest(params: {
+  user: User;
+  scan: SpaceScanRecord;
+  selectedProductLine: string;
+  notes: string;
+  selectedBusiness?: RegisteredBusiness | null;
+  photos?: CapturedScanPhoto[];
+}): Promise<string> {
+  if (!params.scan.vendorShareConsent) {
+    throw new Error('Explicit customer consent is required before sharing scan photographs or measurements with stores.');
+  }
+
+  const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const now = new Date().toISOString();
+
+  try {
+    await setDoc(doc(db, 'quotation_requests', requestId), {
+      requestId,
+      customerId: params.user.uid,
+      scanId: params.scan.scanId,
+      roomType: params.scan.roomType.slice(0, 64),
+      selectedProductLine: params.selectedProductLine.slice(0, 120),
+      businessId: params.selectedBusiness?.businessId || null,
+      businessName: params.selectedBusiness?.businessName
+        ? params.selectedBusiness.businessName.slice(0, 120)
+        : null,
+      consentToSharePhotosAndMeasurements: true,
+      notes: params.notes.slice(0, 1000),
+      createdAt: now,
+    });
+
+    if (params.selectedBusiness) {
+      const previewSource = (params.photos || []).slice(0, 4);
+      const photoPreviews = await Promise.all(
+        previewSource.map(async (p) => ({
+          areaLabel: p.areaLabel.slice(0, 64),
+          dataUrl: await shrinkThumbnailForNotification(p.dataUrl),
+        }))
+      );
+
+      const storeReq: StoreClientRequest = {
+        requestId,
+        businessId: params.selectedBusiness.businessId,
+        businessName: params.selectedBusiness.businessName,
+        clientUid: params.user.uid,
+        clientName: (params.user.displayName || params.user.email || 'nuur Client').slice(0, 120),
+        clientEmail: (params.user.email || `${params.user.uid}@nuur.customer`).slice(0, 320),
+        scanId: params.scan.scanId,
+        roomType: params.scan.roomType,
+        selectedProductLine: params.selectedProductLine.slice(0, 120),
+        lengthM: params.scan.measurements.lengthM,
+        widthM: params.scan.measurements.widthM,
+        ceilingHeightM: params.scan.measurements.ceilingHeightM,
+        floorAreaSqM: params.scan.measurements.floorAreaSqM,
+        confidencePercent: params.scan.measurements.confidencePercent,
+        photoPreviews,
+        notes: params.notes.slice(0, 1000),
+        consentToSharePhotosAndMeasurements: true,
+        status: 'new',
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await setDoc(doc(db, 'store_requests', requestId), storeReq);
+    }
+
+    await setDoc(
+      doc(db, 'scans', params.scan.scanId),
+      {
+        ...params.scan,
+        vendorShareConsent: true,
+        quotationRequestedAt: now,
+        selectedSpaceOption: params.selectedProductLine,
+        updatedAt: now,
+      },
+      { merge: true }
+    );
+    return requestId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `store_requests/${requestId}`);
+  }
+}

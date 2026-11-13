@@ -1,1 +1,25 @@
-@import "tailwindcss";
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
+
+@layer base {
+  #smart-cam-root *,
+  #smart-cam-root *::before,
+  #smart-cam-root *::after {
+    box-sizing: border-box;
+    border-width: 0;
+    border-style: solid;
+    border-color: currentColor;
+  }
+
+  #smart-cam-root button,
+  #smart-cam-root input,
+  #smart-cam-root select,
+  #smart-cam-root textarea {
+    font-family: inherit;
+    color: inherit;
+  }
+
+  #smart-cam-root button {
+    cursor: pointer;
+  }
+}

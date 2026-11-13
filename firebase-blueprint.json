@@ -1,0 +1,221 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated client or business user profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "accountType": { "type": "string", "enum": ["client", "business"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "RegisteredBusiness": {
+      "title": "RegisteredBusiness",
+      "description": "Registered nuur Business store profile selectable by clients after capturing room images.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "businessName": { "type": "string" },
+        "category": { "type": "string" },
+        "city": { "type": "string" },
+        "contactEmail": { "type": "string" },
+        "phone": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "businessId",
+        "ownerId",
+        "businessName",
+        "category",
+        "city",
+        "contactEmail",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoreClientRequest": {
+      "title": "StoreClientRequest",
+      "description": "Client room scan request sent to a selected Registered Store, rendered on the Business Home card stack.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string" },
+        "businessId": { "type": "string" },
+        "businessName": { "type": "string" },
+        "clientUid": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientEmail": { "type": "string" },
+        "scanId": { "type": "string" },
+        "roomType": { "type": "string" },
+        "selectedProductLine": { "type": "string" },
+        "lengthM": { "type": "number" },
+        "widthM": { "type": "number" },
+        "ceilingHeightM": { "type": "number" },
+        "floorAreaSqM": { "type": "number" },
+        "confidencePercent": { "type": "number" },
+        "photoPreviews": { "type": "array" },
+        "notes": { "type": "string" },
+        "consentToSharePhotosAndMeasurements": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["new", "reviewed", "quoted", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requestId",
+        "businessId",
+        "businessName",
+        "clientUid",
+        "clientName",
+        "clientEmail",
+        "scanId",
+        "roomType",
+        "selectedProductLine",
+        "lengthM",
+        "widthM",
+        "ceilingHeightM",
+        "floorAreaSqM",
+        "confidencePercent",
+        "photoPreviews",
+        "consentToSharePhotosAndMeasurements",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SpaceScan": {
+      "title": "SpaceScan",
+      "description": "Customer room scan with AI space classification, calibrated/verified measurements, 2D plan metadata, and vendor privacy consent.",
+      "type": "object",
+      "properties": {
+        "scanId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "roomType": { "type": "string" },
+        "confirmationStatus": { "type": "string", "enum": ["pending", "confirmed"] },
+        "vendorShareConsent": { "type": "boolean" },
+        "quotationRequestedAt": { "type": "string" },
+        "selectedSpaceOption": { "type": "string" },
+        "preferredUnit": { "type": "string", "enum": ["m", "cm"] },
+        "measurements": { "type": "object" },
+        "calibration": { "type": "object" },
+        "detectedFeatures": { "type": "array" },
+        "obstructions": { "type": "array" },
+        "capturedAreaIds": { "type": "array" },
+        "photoCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "scanId",
+        "customerId",
+        "roomType",
+        "confirmationStatus",
+        "vendorShareConsent",
+        "preferredUnit",
+        "measurements",
+        "detectedFeatures",
+        "obstructions",
+        "capturedAreaIds",
+        "photoCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScanPhoto": {
+      "title": "ScanPhoto",
+      "description": "Compressed room photograph captured during a space scan session.",
+      "type": "object",
+      "properties": {
+        "photoId": { "type": "string" },
+        "scanId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "areaId": { "type": "string" },
+        "areaLabel": { "type": "string" },
+        "dataUrl": { "type": "string" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "lightingScore": { "type": "number" },
+        "sharpnessScore": { "type": "number" },
+        "lightingStatus": { "type": "string", "enum": ["good", "low"] },
+        "blurStatus": { "type": "string", "enum": ["sharp", "blurry"] },
+        "capturedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "photoId",
+        "scanId",
+        "customerId",
+        "areaId",
+        "areaLabel",
+        "dataUrl",
+        "width",
+        "height",
+        "lightingScore",
+        "sharpnessScore",
+        "lightingStatus",
+        "blurStatus",
+        "capturedAt"
+      ]
+    },
+    "QuotationRequest": {
+      "title": "QuotationRequest",
+      "description": "Explicitly consented customer quotation submission linking a verified scan to a Registered Store or nuur planning.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "scanId": { "type": "string" },
+        "roomType": { "type": "string" },
+        "selectedProductLine": { "type": "string" },
+        "businessId": { "type": "string" },
+        "businessName": { "type": "string" },
+        "consentToSharePhotosAndMeasurements": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requestId",
+        "customerId",
+        "scanId",
+        "roomType",
+        "selectedProductLine",
+        "consentToSharePhotosAndMeasurements",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private customer or business account profiles keyed by Firebase Auth UID."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/RegisteredBusiness" },
+      "description": "Registered nuur Business stores directory selectable by clients."
+    },
+    "/store_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/StoreClientRequest" },
+      "description": "Client scan requests routed to a selected Registered Store's Business Home card stack."
+    },
+    "/scans/{scanId}": {
+      "schema": { "$ref": "#/entities/SpaceScan" },
+      "description": "Customer space scans indexed by customerId."
+    },
+    "/scans/{scanId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/ScanPhoto" },
+      "description": "Compressed room captures linked to a customer space scan."
+    },
+    "/quotation_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/QuotationRequest" },
+      "description": "Explicitly consented customer quotation submissions."
+    }
+  }
+}

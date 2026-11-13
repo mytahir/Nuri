@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>olla — Stack-smart kitchenware</title>
-    <meta name="description" content="olla stack-smart kitchenware landing page with balloon-drop folding grill pan interactive scroll experience.">
-    <meta property="og:title" content="olla — Stack-smart kitchenware">
-    <meta property="og:description" content="olla stack-smart kitchenware landing page with balloon-drop folding grill pan interactive scroll experience.">
+    <title>nuur — Stack-smart kitchenware</title>
+    <meta name="description" content="nuur stack-smart kitchenware landing page with balloon-drop folding grill pan interactive scroll experience.">
+    <meta property="og:title" content="nuur — Stack-smart kitchenware">
+    <meta property="og:description" content="nuur stack-smart kitchenware landing page with balloon-drop folding grill pan interactive scroll experience.">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,37 +23,39 @@
         --w: 87vw;
         --ease: cubic-bezier(.2,.8,.2,1);
       }
-      * {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
-      }
-      html {
-        background: var(--page);
-        scroll-behavior: smooth;
-      }
-      body {
-        overflow-x: hidden;
-        color: var(--ink);
-        font-family: "Jost", "Futura", "Century Gothic", Arial, sans-serif;
-        -webkit-font-smoothing: antialiased;
-      }
-      a, button {
-        font-family: inherit;
-        color: inherit;
-        background: none;
-        border: none;
-        cursor: pointer;
-        text-decoration: none;
+      @layer nuur_base, theme, base, components, utilities;
+      @layer nuur_base {
+        * {
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0;
+        }
+        html {
+          background: var(--page);
+          scroll-behavior: smooth;
+        }
+        body {
+          overflow-x: hidden;
+          color: var(--ink);
+          font-family: "Jost", "Futura", "Century Gothic", Arial, sans-serif;
+          -webkit-font-smoothing: antialiased;
+        }
+        a, button {
+          font-family: inherit;
+          color: inherit;
+          background: none;
+          border: none;
+          cursor: pointer;
+          text-decoration: none;
+        }
       }
 
       /* Scroll margin for fixed navbar alignment */
       #hero {
         scroll-margin-top: 1.9vh;
       }
-      #kitchen {
-        scroll-margin-top: 9.3vh;
-      }
+      #kitchen,
+      #furniture-hero,
       #footer {
         scroll-margin-top: 9.3vh;
       }
@@ -79,6 +81,7 @@
         font-weight: 600;
         letter-spacing: -0.03em;
         color: var(--ink);
+        transition: opacity .25s var(--ease), visibility .25s var(--ease);
       }
       #links {
         position: absolute;
@@ -88,6 +91,7 @@
         gap: 2.4vw;
         font-size: clamp(12px, 0.95vw, 16px);
         font-weight: 500;
+        transition: opacity .25s var(--ease), visibility .25s var(--ease);
       }
       #links a {
         position: relative;
@@ -123,17 +127,86 @@
       body.menu #nav .shop {
         opacity: 0.55;
       }
-      #search {
+      .nav-right {
         margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        transition: opacity .25s var(--ease), visibility .25s var(--ease);
+      }
+      #account-portal-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: var(--navy);
+        color: #fff;
+        font-size: clamp(11px, 0.82vw, 13px);
+        font-weight: 500;
+        white-space: nowrap;
+        transition: background .2s var(--ease), transform .2s var(--ease);
+      }
+      #account-portal-btn:hover {
+        background: #232c75;
+      }
+      #account-portal-btn[data-mode="business"] {
+        background: var(--navy);
+        color: #f7d23a;
+      }
+      #account-portal-btn .ap-badge {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        min-width: 17px;
+        height: 17px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: #f7d23a;
+        color: #141a4a;
+        font-size: 10px;
+        font-weight: 600;
+      }
+      #search {
         width: 18px;
         height: 18px;
         display: flex;
         align-items: center;
         justify-content: center;
+        transition: opacity .25s var(--ease), visibility .25s var(--ease);
       }
       #search svg {
         width: 18px;
         height: 18px;
+      }
+      body.search #nav .logo,
+      body.search #links,
+      body.search #nav .nav-right,
+      body.search #search {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      #nav-search {
+        position: absolute;
+        inset: 0;
+        padding: 0 3.9vw;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity .25s var(--ease), visibility .25s var(--ease);
+      }
+      body.search #nav-search {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+      }
+      #nav-search svg {
+        flex-shrink: 0;
+        color: #7b8098;
       }
 
       /* Dropdown Strip */
@@ -191,6 +264,140 @@
       }
       #drop .drop-item:hover .drop-icon {
         stroke: #3a49c9;
+      }
+
+      /* Search Panel */
+      #search-panel {
+        position: fixed;
+        left: 50%;
+        margin-left: calc(var(--w) / -2);
+        top: calc(1.9vh + 5vh + .9vh);
+        width: var(--w);
+        background: #fff;
+        border-radius: 10px;
+        z-index: 49;
+        padding: 14px 3.9vw 20px;
+        clip-path: inset(0 0 100% 0 round 10px);
+        pointer-events: none;
+        transition: clip-path .42s var(--ease);
+      }
+      body.search #search-panel {
+        clip-path: inset(0 0 0 0 round 10px);
+        pointer-events: auto;
+      }
+      #search-input {
+        flex: 1;
+        border: none;
+        outline: none;
+        background: transparent;
+        font-family: inherit;
+        font-size: clamp(13px, 1vw, 16px);
+        font-weight: 500;
+        color: var(--ink);
+      }
+      #search-input::placeholder {
+        color: #8b90a7;
+        font-weight: 400;
+      }
+      .search-action {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 4px 10px;
+        border-radius: 30px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #555977;
+        background: #f4f2eb;
+        transition: background .2s var(--ease), color .2s var(--ease);
+      }
+      .search-action:hover {
+        background: var(--ink);
+        color: #fff;
+      }
+      #search-clear {
+        display: none;
+      }
+      #search-clear.visible {
+        display: inline-flex;
+      }
+      .search-meta {
+        margin-top: 12px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #7b8098;
+      }
+      #search-results {
+        margin-top: 10px;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 10px;
+        max-height: 46vh;
+        overflow-y: auto;
+      }
+      .search-result {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: #fbfaf7;
+        border: 1px solid #eeece5;
+        transition: background .25s var(--ease), border-color .25s var(--ease), transform .25s var(--ease);
+      }
+      .search-result:hover {
+        background: #f4f2eb;
+        border-color: #dcd8cc;
+        transform: translateY(-1px);
+      }
+      .sr-icon-wrap {
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        background: #fff;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .sr-icon {
+        width: 22px;
+        height: 22px;
+        fill: none;
+        stroke: var(--ink);
+        stroke-width: 1.4;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        transition: stroke .25s var(--ease);
+      }
+      .search-result:hover .sr-icon {
+        stroke: #3a49c9;
+      }
+      .sr-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .sr-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .sr-sub {
+        font-size: 11px;
+        color: #7b8098;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .search-empty {
+        grid-column: 1 / -1;
+        padding: 18px 0 6px;
+        font-size: 13px;
+        color: #555977;
       }
 
       /* Hero Row */
@@ -383,23 +590,678 @@
         transform: none;
       }
 
+      /* Furniture Hero Row (Stack-smart Living — sella) */
+      #furniture-hero {
+        position: relative;
+        width: var(--w);
+        margin: var(--gap) auto 0;
+        height: 89.3vh;
+        display: flex;
+        gap: var(--gap);
+      }
+      #f-room {
+        --l: 0.12;
+        --sx: 50%;
+        --sy: 28%;
+        --cx: 65%;
+        --cy: 68%;
+        position: relative;
+        flex: 0 0 71.1%;
+        height: 89.3vh;
+        border-radius: 14px;
+        overflow: hidden;
+        background-color: #161d38;
+      }
+      .room-photo {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        filter:
+          brightness(calc(0.64 + var(--l) * 0.30))
+          contrast(1.02)
+          saturate(calc(0.86 + var(--l) * 0.12));
+        transform: scale(calc(1.008 - var(--l) * 0.008));
+        transform-origin: center;
+        will-change: filter, transform, opacity;
+        pointer-events: none;
+        user-select: none;
+      }
+      #f-room-lit {
+        z-index: 1;
+        opacity: calc(var(--l) * 0.90);
+        filter:
+          brightness(0.95)
+          contrast(1.01)
+          saturate(0.96);
+      }
+      .room-dusk {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          180deg,
+          rgba(13, 19, 44, 0.50) 0%,
+          rgba(17, 24, 52, 0.34) 55%,
+          rgba(11, 16, 36, 0.46) 100%
+        );
+        opacity: calc((1 - var(--l)) * 0.85);
+        pointer-events: none;
+        z-index: 5;
+      }
+      .cushion-bounce {
+        position: absolute;
+        left: var(--cx);
+        top: var(--cy);
+        width: clamp(320px, 44vw, 680px);
+        height: clamp(220px, 38vh, 420px);
+        transform: translate(-50%, -50%);
+        background: radial-gradient(
+          ellipse 54% 48% at 50% 50%,
+          rgba(255, 224, 178, 0.16) 0%,
+          rgba(255, 212, 158, 0.06) 54%,
+          rgba(255, 204, 146, 0) 82%
+        );
+        mix-blend-mode: soft-light;
+        opacity: var(--l);
+        pointer-events: none;
+        z-index: 5;
+      }
+      .sconce-hotspot {
+        position: absolute;
+        left: var(--sx);
+        top: var(--sy);
+        width: 66px;
+        height: 96px;
+        transform: translate(-50%, -50%);
+        border-radius: 34px;
+        z-index: 8;
+        cursor: pointer;
+        transition: box-shadow .25s var(--ease);
+      }
+      .sconce-hotspot::after {
+        content: "";
+        position: absolute;
+        inset: 14px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 240, 210, 0);
+        transition: border-color .25s var(--ease), transform .25s var(--ease);
+      }
+      .sconce-hotspot:hover::after {
+        border-color: rgba(255, 240, 210, 0.55);
+        transform: scale(1.06);
+      }
+      .sconce-hotspot:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 2px;
+      }
+      .chair-hotspot {
+        position: absolute;
+        left: 60%;
+        top: 64%;
+        width: 36%;
+        height: 36%;
+        transform: translate(-50%, -50%);
+        border-radius: 40px;
+        z-index: 8;
+        cursor: pointer;
+      }
+      #f-room .tag {
+        position: absolute;
+        left: 6.45%;
+        top: 8.8%;
+        color: #fff;
+        font-size: clamp(20px, 2.05vw, 36px);
+        font-weight: 500;
+        line-height: 1.08;
+        letter-spacing: -0.01em;
+        text-shadow: 0 2px 18px rgba(12, 18, 40, 0.34);
+        z-index: 6;
+        pointer-events: none;
+      }
+      #f-room .tag sup {
+        font-size: .42em;
+        vertical-align: top;
+        position: relative;
+        top: .2em;
+      }
+      #f-room .word {
+        position: absolute;
+        left: 6.1%;
+        bottom: 5.4%;
+        color: #fff;
+        font-size: 27vh;
+        font-weight: 500;
+        line-height: .74;
+        letter-spacing: -0.035em;
+        text-shadow: 0 4px 28px rgba(12, 18, 40, 0.28);
+        z-index: 6;
+        pointer-events: none;
+        user-select: none;
+      }
+      .light-bar {
+        position: absolute;
+        right: 2.2vw;
+        bottom: 3.2vh;
+        z-index: 7;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: rgba(20, 26, 74, 0.56);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #fff;
+      }
+      #f-room .light-bar--vertical {
+        left: var(--lx, 74%);
+        top: var(--ly, 34%);
+        right: auto;
+        bottom: auto;
+        transform: translate(-50%, -50%);
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 9px;
+        background: rgba(20, 26, 74, 0.22);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        opacity: 0.36;
+        transition: opacity .28s var(--ease), background .28s var(--ease);
+      }
+      #f-room .light-bar--vertical:hover,
+      #f-room .light-bar--vertical:focus-within {
+        opacity: 0.90;
+        background: rgba(20, 26, 74, 0.52);
+      }
+      .light-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.01em;
+        color: #fff;
+        white-space: nowrap;
+      }
+      .light-toggle svg {
+        width: 14px;
+        height: 14px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .light-slider-wrap {
+        width: 20px;
+        height: 92px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .light-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 90px;
+        height: 3px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.30);
+        outline: none;
+        cursor: pointer;
+        transform: rotate(-90deg);
+      }
+      .light-pct {
+        font-size: 10px;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.85);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+      }
+      .light-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: #ffe3ae;
+        border: 2px solid #fff;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.28);
+      }
+      .light-slider::-moz-range-thumb {
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: #ffe3ae;
+        border: 2px solid #fff;
+      }
+
+      /* Furniture Card Panel */
+      #f-card {
+        position: relative;
+        flex: 1;
+        height: 89.3vh;
+        border-radius: 14px;
+        overflow: hidden;
+        background: #c5d6e6;
+        color: var(--navy);
+        padding: 2.2vh 1.4vw;
+      }
+      #f-card::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 18vh;
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.24) 0%,
+          rgba(218, 228, 238, 0.36) 8%,
+          rgba(162, 180, 198, 0.26) 100%
+        );
+        border-top: 1px solid rgba(255, 255, 255, 0.34);
+        pointer-events: none;
+        z-index: 0;
+      }
+      #f-card .new {
+        position: relative;
+        z-index: 2;
+        display: inline-grid;
+        place-items: center;
+        height: 3vh;
+        min-height: 22px;
+        padding: 0 1.25vw;
+        border-radius: 30px;
+        background: #fff;
+        font-size: clamp(9px, 0.66vw, 12px);
+        font-weight: 600;
+        letter-spacing: .02em;
+        width: fit-content;
+      }
+      #f-card p {
+        position: relative;
+        z-index: 2;
+        margin-top: 2.1vh;
+        font-size: clamp(12px, 0.92vw, 16px);
+        line-height: 1.55;
+        font-weight: 500;
+      }
+      #f-card p sup {
+        font-size: .6em;
+        vertical-align: top;
+      }
+      .cushion-stage {
+        position: absolute;
+        left: 50%;
+        top: 15vh;
+        bottom: 14.5vh;
+        width: 100%;
+        transform: translateX(-50%);
+        cursor: pointer;
+        overflow: visible;
+        z-index: 1;
+      }
+      .cushion-stack-layers {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        transition: filter .45s var(--ease);
+      }
+      .cushion-layer {
+        position: absolute;
+        left: 50%;
+        width: 88%;
+        height: auto;
+        transform: translate(-50%, 0);
+        will-change: transform, opacity;
+        pointer-events: none;
+        user-select: none;
+      }
+      .cushion-floor-shadow {
+        position: absolute;
+        left: 50%;
+        bottom: -8px;
+        width: 78%;
+        height: 26px;
+        transform: translateX(-50%);
+        background:
+          radial-gradient(ellipse 46% 32% at 50% 48%, rgba(16, 22, 54, 0.44) 0%, rgba(16, 22, 54, 0.14) 55%, rgba(16, 22, 54, 0) 82%),
+          radial-gradient(ellipse 50% 50% at 50% 50%, rgba(18, 24, 62, 0.24) 0%, rgba(18, 24, 62, 0) 76%);
+        pointer-events: none;
+        will-change: transform, opacity;
+      }
+      .f-swatches {
+        position: absolute;
+        left: 1.4vw;
+        right: 1.4vw;
+        bottom: 8vh;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        z-index: 3;
+      }
+      .f-swatch-label {
+        font-size: clamp(10px, 0.72vw, 12px);
+        font-weight: 600;
+        color: var(--navy);
+        opacity: 0.78;
+        white-space: nowrap;
+      }
+      .f-swatch-dots {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .f-swatch {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        border: 2px solid rgba(255,255,255,0.85);
+        transition: transform .2s var(--ease), box-shadow .2s var(--ease);
+      }
+      .f-swatch:hover {
+        transform: scale(1.15);
+      }
+      .f-swatch.active {
+        transform: scale(1.18);
+        box-shadow: 0 0 0 2px var(--navy);
+      }
+      #f-card .shop {
+        position: absolute;
+        left: 1.4vw;
+        right: 1.4vw;
+        bottom: 2.4vh;
+        height: 4.3vh;
+        min-height: 32px;
+        border-radius: 40px;
+        background: #fff;
+        display: grid;
+        place-items: center;
+        font-size: clamp(11px, 0.84vw, 15px);
+        font-weight: 600;
+        color: var(--navy);
+        z-index: 3;
+        transition: background .3s, color .3s;
+      }
+      #f-card .shop:hover {
+        background: var(--navy);
+        color: #fff;
+      }
+
+      /* Smart Camera Floating Oval Button & Full-Screen Camera Modal */
+      @keyframes camOvalColorFlow {
+        0% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+        100% { background-position: 0% 50%; }
+      }
+      @keyframes camOvalPulse {
+        0%, 100% { transform: scale(1); opacity: 0.55; }
+        50% { transform: scale(1.10); opacity: 0.85; }
+      }
+      #smart-cam-fab {
+        position: fixed;
+        right: clamp(16px, 2.4vw, 32px);
+        bottom: clamp(18px, 3vh, 30px);
+        width: 82px;
+        height: 52px;
+        padding: 3px;
+        border-radius: 999px;
+        background: linear-gradient(125deg, #1d2b64, #3a49c9, #6f89a8, #eab32e, #e87a4a, #3a49c9, #1d2b64);
+        background-size: 320% 320%;
+        animation: camOvalColorFlow 4.2s ease-in-out infinite;
+        box-shadow: 0 10px 26px rgba(20, 26, 74, 0.24);
+        z-index: 80;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform .25s var(--ease), opacity .25s var(--ease), box-shadow .25s var(--ease);
+      }
+      #smart-cam-fab::before {
+        content: "";
+        position: absolute;
+        inset: -5px;
+        border-radius: 999px;
+        background: linear-gradient(125deg, #3a49c9, #eab32e, #e87a4a, #6f89a8);
+        background-size: 320% 320%;
+        filter: blur(10px);
+        z-index: -1;
+        animation: camOvalColorFlow 4.2s ease-in-out infinite, camOvalPulse 2.8s ease-in-out infinite;
+        pointer-events: none;
+      }
+      #smart-cam-fab:hover {
+        transform: translateY(-2px) scale(1.04);
+        box-shadow: 0 14px 32px rgba(20, 26, 74, 0.34);
+      }
+      #smart-cam-fab:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 3px;
+      }
+      .cam-fab-core {
+        width: 100%;
+        height: 100%;
+        border-radius: 999px;
+        background: rgba(16, 21, 56, 0.90);
+        backdrop-filter: blur(8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+      }
+      body.cam-open #smart-cam-fab {
+        opacity: 0;
+        pointer-events: none;
+        transform: scale(0.88);
+      }
+      body.cam-open {
+        overflow: hidden;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #smart-cam-fab,
+        #smart-cam-fab::before {
+          animation: none !important;
+        }
+      }
+
+      /* Interactive Quick-Shop Drawer */
+      #shop-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(20, 26, 74, 0.28);
+        z-index: 90;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity .35s var(--ease);
+      }
+      body.drawer #shop-backdrop {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      #shop-drawer {
+        position: fixed;
+        top: 1.9vh;
+        right: 1.9vh;
+        bottom: 1.9vh;
+        width: min(440px, calc(100vw - 24px));
+        background: #fff;
+        border-radius: 14px;
+        z-index: 91;
+        padding: 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        overflow-y: auto;
+        transform: translateX(calc(100% + 40px));
+        transition: transform .45s var(--ease);
+      }
+      body.drawer #shop-drawer {
+        transform: translateX(0);
+      }
+      .sd-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .sd-brand {
+        font-size: 13px;
+        font-weight: 600;
+        color: #555977;
+      }
+      .sd-close {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: #f4f2eb;
+        display: grid;
+        place-items: center;
+        font-size: 14px;
+        color: var(--ink);
+        transition: background .2s var(--ease), color .2s var(--ease);
+      }
+      .sd-close:hover {
+        background: var(--ink);
+        color: #fff;
+      }
+      .sd-media {
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        border-radius: 12px;
+        background: #c5d6e6;
+        overflow: hidden;
+        position: relative;
+      }
+      .sd-media img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .sd-title {
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+      }
+      .sd-price-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+      .sd-price {
+        font-size: 18px;
+        font-weight: 600;
+        color: var(--navy);
+        font-variant-numeric: tabular-nums;
+      }
+      .sd-spec {
+        font-size: 12px;
+        color: #555977;
+      }
+      .sd-desc {
+        font-size: 14px;
+        line-height: 1.55;
+        color: #555977;
+      }
+      .sd-section-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ink);
+        margin-bottom: 8px;
+      }
+      .sd-colors {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .sd-color-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border-radius: 30px;
+        border: 1px solid #e2dfd5;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--ink);
+        transition: border-color .2s var(--ease), background .2s var(--ease);
+      }
+      .sd-color-btn.active {
+        border-color: var(--navy);
+        background: #f4f2eb;
+      }
+      .sd-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+      }
+      .sd-cta-row {
+        margin-top: auto;
+        display: flex;
+        gap: 10px;
+        padding-top: 10px;
+      }
+      .sd-qty {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 14px;
+        height: 44px;
+        border-radius: 40px;
+        background: #f4f2eb;
+        font-size: 14px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .sd-qty button {
+        font-size: 16px;
+        width: 20px;
+        height: 20px;
+        display: grid;
+        place-items: center;
+      }
+      .sd-add {
+        flex: 1;
+        height: 44px;
+        border-radius: 40px;
+        background: var(--navy);
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+        transition: background .25s var(--ease);
+      }
+      .sd-add:hover {
+        background: #3a49c9;
+      }
+      .sd-bag-note {
+        font-size: 12px;
+        font-weight: 500;
+        color: #3a49c9;
+        text-align: center;
+        min-height: 16px;
+      }
+
       /* Footer */
       #footer {
         position: relative;
         width: var(--w);
-        margin: var(--gap) auto 3.8vh;
+        margin: var(--gap) auto 3vh;
         border-radius: 14px;
         background: #fff;
         color: var(--ink);
         overflow: hidden;
-        padding: 4.8vh 3.9vw 3.2vh;
+        padding: 3.6vh 3.9vw 2.8vh;
       }
       .f-top {
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
         gap: 4vw;
-        padding-bottom: 4vh;
+        padding-bottom: 2.8vh;
         border-bottom: 1px solid #eeece5;
         flex-wrap: wrap;
       }
@@ -487,30 +1349,91 @@
       .f-cols {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
-        gap: 3vw;
-        padding: 4vh 0;
+        gap: 14px;
+        padding: 2.4vh 0;
+        align-items: start;
       }
-      .f-col h4 {
+      .f-col {
+        display: flex;
+        flex-direction: column;
+      }
+      .f-col-trigger {
+        width: 100%;
+        min-height: 44px;
+        padding: 0 16px;
+        border-radius: 10px;
+        background: #f5f3ec;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
         font-size: 13px;
         font-weight: 600;
-        letter-spacing: -0.01em;
+        letter-spacing: 0.02em;
         color: var(--ink);
-        margin-bottom: 14px;
         text-transform: uppercase;
+        transition: background .2s var(--ease), color .2s var(--ease);
+      }
+      .f-col-trigger:hover,
+      .f-col.is-open .f-col-trigger {
+        background: #ece9df;
+        color: #141a4a;
+      }
+      .f-col-chevron {
+        flex-shrink: 0;
+        transition: transform .25s var(--ease);
+        opacity: 0.72;
+      }
+      .f-col.is-open .f-col-chevron {
+        transform: rotate(180deg);
+        opacity: 1;
+      }
+      .f-col-panel {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transition: grid-template-rows .28s var(--ease), opacity .22s var(--ease), padding-top .28s var(--ease);
+      }
+      .f-col.is-open .f-col-panel {
+        grid-template-rows: 1fr;
+        opacity: 1;
+        padding-top: 10px;
+      }
+      .f-col-panel-inner {
+        overflow: hidden;
       }
       .f-col ul {
         list-style: none;
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 9px;
+        padding: 4px 6px 6px;
       }
       .f-col a {
-        font-size: 14px;
+        position: relative;
+        display: inline-block;
+        font-size: 13.5px;
         color: #555977;
-        transition: color .2s var(--ease);
+        transition: color .25s var(--ease), transform .25s var(--ease);
+      }
+      .f-col a::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -2px;
+        height: 1px;
+        background: currentColor;
+        transform: scaleX(0);
+        transform-origin: left;
+        transition: transform .3s var(--ease);
       }
       .f-col a:hover {
         color: #3a49c9;
+        transform: translateX(3px);
+      }
+      .f-col a:hover::after {
+        transform: scaleX(1);
       }
       .f-bottom {
         display: flex;
@@ -529,8 +1452,9 @@
         flex-wrap: wrap;
       }
       .f-legal a {
+        position: relative;
         color: inherit;
-        transition: color .2s;
+        transition: color .25s var(--ease);
       }
       .f-legal a:hover {
         color: var(--ink);
@@ -541,10 +1465,27 @@
         gap: 6px;
         font-weight: 500;
         color: var(--ink);
-        transition: opacity .2s;
+        padding: 6px 12px;
+        border-radius: 30px;
+        background: #f4f2eb;
+        transition: background .25s var(--ease), color .25s var(--ease), transform .25s var(--ease);
+      }
+      .f-back-top svg {
+        transition: transform .25s var(--ease);
       }
       .f-back-top:hover {
-        opacity: 0.7;
+        background: var(--ink);
+        color: #fff;
+      }
+      .f-back-top:hover svg {
+        transform: translateY(-2px);
+      }
+      .f-status {
+        margin-top: 10px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #3a49c9;
+        min-height: 16px;
       }
 
       /* Mobile Responsive */
@@ -556,8 +1497,9 @@
         #links, #drop {
           display: none !important;
         }
-        #nav {
-          padding: 0 18px;
+        #nav, #nav-search, #search-panel {
+          padding-left: 18px;
+          padding-right: 18px;
         }
         #hero {
           flex-direction: column;
@@ -587,6 +1529,38 @@
           white-space: normal;
           width: 86%;
         }
+        #furniture-hero {
+          flex-direction: column;
+          height: auto;
+          margin-top: 12px;
+        }
+        #f-room {
+          flex: none;
+          height: 72vh;
+        }
+        #f-room .word {
+          font-size: 34vw;
+        }
+        .light-bar {
+          right: 16px;
+          bottom: 16px;
+        }
+        #f-card {
+          flex: none;
+          height: 78vh;
+          padding: 18px;
+        }
+        #f-card .shop,
+        .f-swatches {
+          left: 18px;
+          right: 18px;
+        }
+        #smart-cam-fab {
+          right: 16px;
+          bottom: 16px;
+          width: 74px;
+          height: 48px;
+        }
         #footer {
           padding: 32px 20px 24px;
           margin-top: 12px;
@@ -597,9 +1571,9 @@
           gap: 28px;
         }
         .f-cols {
-          grid-template-columns: repeat(2, 1fr) !important;
-          gap: 28px 16px !important;
-          padding: 28px 0;
+          grid-template-columns: 1fr !important;
+          gap: 10px !important;
+          padding: 18px 0;
         }
         .f-bottom {
           flex-direction: column;
@@ -612,7 +1586,7 @@
   <body>
     <!-- 1. Fixed navigation bar -->
     <nav id="nav">
-      <a href="#hero" class="logo">olla</a>
+      <a href="#hero" class="logo">nuur</a>
       <div id="links">
         <a href="#kitchen" class="shop">
           Shop
@@ -620,18 +1594,33 @@
             <polyline points="1.5,3.5 5,7 8.5,3.5"/>
           </svg>
         </a>
-        <a href="#hero">olla</a>
-        <a href="#kitchen">olla PRO</a>
+        <a href="#hero">nuur</a>
+        <a href="#kitchen">nuur PRO</a>
+        <a href="#furniture-hero">Living</a>
         <a href="#kitchen">Simply Good</a>
-        <a href="#kitchen">Recipes</a>
         <a href="#footer">Journal</a>
       </div>
-      <button id="search" aria-label="Search">
+      <div class="nav-right">
+        <button type="button" id="account-portal-btn" aria-label="Sign in to nuur or nuur Business">
+          <span class="ap-label">Sign In</span>
+          <span class="ap-badge" aria-hidden="true"></span>
+        </button>
+        <button id="search" aria-label="Search">
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="8.5" cy="8.5" r="6"/>
+            <line x1="13" y1="13" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="nav-search" role="search">
         <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
           <circle cx="8.5" cy="8.5" r="6"/>
           <line x1="13" y1="13" x2="18" y2="18"/>
         </svg>
-      </button>
+        <input id="search-input" type="text" placeholder="Search cookware, icons, or collections (e.g. Briefcase, Grill, Stack-smart)..." autocomplete="off">
+        <button type="button" id="search-clear" class="search-action">Clear</button>
+        <button type="button" id="search-close" class="search-action" aria-label="Close search">✕</button>
+      </div>
     </nav>
 
     <!-- 2. Fixed Shop dropdown strip -->
@@ -679,6 +1668,21 @@
         </svg>
         <span>Pro Performance</span>
       </a>
+      <a href="#furniture-hero" class="drop-item">
+        <svg class="drop-icon" viewBox="0 0 36 36">
+          <path d="M10 19 V11 C10 9 11.5 8 13.5 8 H22.5 C24.5 8 26 9 26 11 V19"/>
+          <rect x="8" y="19" width="20" height="5" rx="2"/>
+          <line x1="11" y1="24" x2="9" y2="30"/>
+          <line x1="25" y1="24" x2="27" y2="30"/>
+        </svg>
+        <span>Living & Cushions</span>
+      </a>
+    </div>
+
+    <!-- 2b. Search results strip -->
+    <div id="search-panel" role="dialog" aria-label="Search nuur">
+      <div id="search-meta" class="search-meta">Popular searches</div>
+      <div id="search-results"></div>
     </div>
 
     <!-- 3. Hero row -->
@@ -687,7 +1691,7 @@
         <div class="tag">Stack-smart<sup>™</sup><br>kitchenware</div>
         <div id="balloons"></div>
         <canvas class="grill" id="gS"></canvas>
-        <div class="word">olla</div>
+        <div class="word">nuur</div>
       </div>
       <aside id="card">
         <span class="new">NEW</span>
@@ -706,11 +1710,93 @@
       </div>
     </section>
 
+    <!-- 4b. Furniture Hero row (Stack-smart Living — sella) -->
+    <section id="furniture-hero">
+      <div id="f-room">
+        <img id="f-room-dim" class="room-photo" alt="Scandinavian architectural living room at dusk with unlit crystal wall sconce and cushions" referrerPolicy="no-referrer">
+        <img id="f-room-lit" class="room-photo" alt="Scandinavian architectural living room illuminated by faceted crystal wall sconce" referrerPolicy="no-referrer">
+        <div class="room-dusk"></div>
+        <div class="cushion-bounce" aria-hidden="true"></div>
+        <button type="button" class="sconce-hotspot" id="sconce-btn-1" aria-label="Toggle living room crystal wall light"></button>
+        <div class="tag">Stack-smart<sup>™</sup><br>living</div>
+        <div class="word">sella</div>
+        <div class="light-bar light-bar--vertical" aria-label="Crystal sconce brightness control">
+          <button type="button" class="light-toggle" id="light-toggle-1" title="Crystal Sconce" aria-label="Toggle crystal sconce">
+            <svg viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2v2M4.9 4.9l1.4 1.4M19.1 4.9l-1.4 1.4M15 14c1.3-1 2-2.4 2-4a5 5 0 1 0-10 0c0 1.6.7 3 2 4 .5.5.8 1.2.9 2h4.2c.1-.8.4-1.5.9-2z"/></svg>
+          </button>
+          <div class="light-slider-wrap">
+            <input type="range" class="light-slider" id="light-slider-1" min="0" max="100" value="18" aria-label="Crystal wall light brightness">
+          </div>
+          <span class="light-pct" id="light-pct-1">18%</span>
+        </div>
+      </div>
+      <aside id="f-card">
+        <span class="new">NEW</span>
+        <p>Sit light. Live open.<br>Introducing Stack-smart<sup>™</sup><br>modular cushions.</p>
+        <div class="cushion-stage" id="cushion-stage" title="Click to preview cushion finish & restack">
+          <div class="cushion-stack-layers" id="cushion-stack-layers">
+            <div class="cushion-floor-shadow" id="cushion-floor-shadow"></div>
+            <canvas class="cushion-layer" id="cushion-layer-0"></canvas>
+            <canvas class="cushion-layer" id="cushion-layer-1"></canvas>
+            <canvas class="cushion-layer" id="cushion-layer-2"></canvas>
+          </div>
+        </div>
+        <div class="f-swatches" aria-label="Cushion color options">
+          <span class="f-swatch-label" id="active-cushion-name">Sun Ochre</span>
+          <div class="f-swatch-dots">
+            <button type="button" class="f-swatch active" data-color="ochre" style="background:#eab32e" aria-label="Sun Ochre cushion"></button>
+            <button type="button" class="f-swatch" data-color="navy" style="background:#1d2b64" aria-label="Twilight Navy cushion"></button>
+            <button type="button" class="f-swatch" data-color="slate" style="background:#6f89a8" aria-label="Cool Slate cushion"></button>
+            <button type="button" class="f-swatch" data-color="linen" style="background:#e9e7df" aria-label="Warm Linen cushion"></button>
+          </div>
+        </div>
+        <button type="button" class="shop" id="f-shop-btn">Shop Stack-smart™ Living</button>
+      </aside>
+    </section>
+
+    <!-- Quick-Shop Configurator Drawer -->
+    <div id="shop-backdrop"></div>
+    <aside id="shop-drawer" role="dialog" aria-label="Shop Stack-smart Living">
+      <div class="sd-head">
+        <span class="sd-brand" id="sd-brand">sella · Stack-smart™ Living</span>
+        <button type="button" class="sd-close" id="sd-close" aria-label="Close quick shop">✕</button>
+      </div>
+      <div class="sd-media">
+        <img id="sd-img" alt="sella Stack-smart Modular Cushion Trio" referrerPolicy="no-referrer">
+      </div>
+      <div>
+        <h3 class="sd-title" id="sd-title">sella Modular Cushion Set</h3>
+        <div class="sd-price-row">
+          <span class="sd-price" id="sd-price">$240</span>
+          <span class="sd-spec" id="sd-spec">3-piece stackable wool & bouclé</span>
+        </div>
+      </div>
+      <p class="sd-desc" id="sd-desc">Architectural high-resilience cushions tailored in removable Belgian wool-bouclé and organic linen. Designed to stack cleanly or pair across daybeds and sofas.</p>
+      <div id="sd-color-section">
+        <div class="sd-section-label">Cushion Finish</div>
+        <div class="sd-colors" id="sd-colors">
+          <button type="button" class="sd-color-btn active" data-color="ochre"><span class="sd-dot" style="background:#eab32e"></span>Sun Ochre</button>
+          <button type="button" class="sd-color-btn" data-color="navy"><span class="sd-dot" style="background:#1d2b64"></span>Twilight Navy</button>
+          <button type="button" class="sd-color-btn" data-color="slate"><span class="sd-dot" style="background:#6f89a8"></span>Cool Slate</button>
+          <button type="button" class="sd-color-btn" data-color="linen"><span class="sd-dot" style="background:#e9e7df;border:1px solid #ccc8bc"></span>Warm Linen</button>
+        </div>
+      </div>
+      <div class="sd-cta-row">
+        <div class="sd-qty">
+          <button type="button" id="sd-minus" aria-label="Decrease quantity">−</button>
+          <span id="sd-qty-val">1</span>
+          <button type="button" id="sd-plus" aria-label="Increase quantity">+</button>
+        </div>
+        <button type="button" class="sd-add" id="sd-add">Add to Bag — $240</button>
+      </div>
+      <div class="sd-bag-note" id="sd-bag-note" aria-live="polite"></div>
+    </aside>
+
     <!-- 5. Footer -->
     <footer id="footer">
       <div class="f-top">
         <div class="f-brand">
-          <a href="#hero" class="f-logo">olla</a>
+          <a href="#hero" class="f-logo">nuur</a>
           <p class="f-tagline">Thoughtfully engineered stack-smart cookware designed to declutter your kitchen and elevate every meal.</p>
           <div class="f-pill">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
@@ -720,58 +1806,87 @@
         <div class="f-newsletter">
           <h3>Join the table</h3>
           <p>Receive seasonal recipes, cookware care tips, and 10% off your first Stack-smart™ set.</p>
-          <form class="f-form" onsubmit="event.preventDefault(); this.querySelector('input').value=''; alert('Thank you for subscribing to olla!');">
+          <form class="f-form" id="newsletter-form">
             <input type="email" class="f-input" placeholder="Enter your email" required aria-label="Email address">
             <button type="submit" class="f-submit">Subscribe</button>
           </form>
+          <div class="f-status" id="newsletter-status" aria-live="polite"></div>
         </div>
       </div>
 
-      <div class="f-cols">
+      <div class="f-cols" id="footer-dropdowns">
         <div class="f-col">
-          <h4>Shop</h4>
-          <ul>
-            <li><a href="#kitchen">Shop All</a></li>
-            <li><a href="#kitchen">Stack-smart™ Cookware</a></li>
-            <li><a href="#kitchen">Balloon-Drop Grill Pan</a></li>
-            <li><a href="#kitchen">EverCoat™ Skillets</a></li>
-            <li><a href="#kitchen">Nesting Pots & Lids</a></li>
-          </ul>
+          <button type="button" class="f-col-trigger" aria-expanded="false" aria-controls="f-panel-shop">
+            <span>Shop</span>
+            <svg class="f-col-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="f-col-panel" id="f-panel-shop">
+            <div class="f-col-panel-inner">
+              <ul>
+                <li><a href="#kitchen">Shop All Cookware</a></li>
+                <li><a href="#furniture-hero">sella Modular Cushions</a></li>
+                <li><a href="#kitchen">Balloon-Drop Grill Pan</a></li>
+                <li><a href="#kitchen">EverCoat™ Skillets</a></li>
+                <li><a href="#furniture-hero">Crystal-Lit Living Room</a></li>
+              </ul>
+            </div>
+          </div>
         </div>
         <div class="f-col">
-          <h4>Innovation</h4>
-          <ul>
-            <li><a href="#kitchen">Space Saving Test</a></li>
-            <li><a href="#kitchen">EverCoat™ Ceramic</a></li>
-            <li><a href="#kitchen">Thermal Core</a></li>
-            <li><a href="#kitchen">Induction Friendly</a></li>
-            <li><a href="#kitchen">Nesting Architecture</a></li>
-          </ul>
+          <button type="button" class="f-col-trigger" aria-expanded="false" aria-controls="f-panel-innovation">
+            <span>Innovation</span>
+            <svg class="f-col-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="f-col-panel" id="f-panel-innovation">
+            <div class="f-col-panel-inner">
+              <ul>
+                <li><a href="#kitchen">Space Saving Test</a></li>
+                <li><a href="#kitchen">EverCoat™ Ceramic</a></li>
+                <li><a href="#furniture-hero">Crystal Sconce Dimming</a></li>
+                <li><a href="#kitchen">Thermal Core</a></li>
+                <li><a href="#kitchen">Nesting Architecture</a></li>
+              </ul>
+            </div>
+          </div>
         </div>
         <div class="f-col">
-          <h4>About</h4>
-          <ul>
-            <li><a href="#hero">Our Story</a></li>
-            <li><a href="#kitchen">Simply Good Philosophy</a></li>
-            <li><a href="#kitchen">Recipes & Kitchen Journal</a></li>
-            <li><a href="#footer">Sustainability</a></li>
-            <li><a href="#footer">Press Inquiries</a></li>
-          </ul>
+          <button type="button" class="f-col-trigger" aria-expanded="false" aria-controls="f-panel-about">
+            <span>About</span>
+            <svg class="f-col-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="f-col-panel" id="f-panel-about">
+            <div class="f-col-panel-inner">
+              <ul>
+                <li><a href="#hero">Our Story</a></li>
+                <li><a href="#kitchen">Simply Good Philosophy</a></li>
+                <li><a href="#f-card">Modular Craftsmanship</a></li>
+                <li><a href="#footer">Sustainability</a></li>
+                <li><a href="#footer">Press Inquiries</a></li>
+              </ul>
+            </div>
+          </div>
         </div>
         <div class="f-col">
-          <h4>Care & Help</h4>
-          <ul>
-            <li><a href="#footer">Care & Cleaning Guide</a></li>
-            <li><a href="#footer">Shipping & Returns</a></li>
-            <li><a href="#footer">Warranty Registration</a></li>
-            <li><a href="#footer">Customer Support</a></li>
-            <li><a href="#footer">Frequently Asked Questions</a></li>
-          </ul>
+          <button type="button" class="f-col-trigger" aria-expanded="false" aria-controls="f-panel-care">
+            <span>Care & Help</span>
+            <svg class="f-col-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="f-col-panel" id="f-panel-care">
+            <div class="f-col-panel-inner">
+              <ul>
+                <li><a href="#footer">Care & Cleaning Guide</a></li>
+                <li><a href="#footer">Shipping & Returns</a></li>
+                <li><a href="#footer">Warranty Registration</a></li>
+                <li><a href="#footer">Customer Support</a></li>
+                <li><a href="#footer">Frequently Asked Questions</a></li>
+              </ul>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="f-bottom">
-        <div>© 2026 olla. All rights reserved.</div>
+        <div>© 2026 nuur. All rights reserved.</div>
         <div class="f-legal">
           <a href="#footer">Privacy Policy</a>
           <a href="#footer">Terms of Service</a>
@@ -785,7 +1900,26 @@
       </div>
     </footer>
 
-    <script>
+    <!-- Floating Animated-Color Oval Smart Camera Button (bottom-right) -->
+    <button type="button" id="smart-cam-fab" aria-label="Open smart full-screen camera" title="Smart Camera">
+      <span class="cam-fab-core">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+          <circle cx="12" cy="13" r="3.4"/>
+        </svg>
+      </span>
+    </button>
+
+    <!-- React AI Smart Camera & Space Measurement Engine Root -->
+    <div id="smart-cam-root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+
+    <script type="module">
+      import LIVING_CRYSTAL_DIM from '/src/assets/images/living_room_crystal_dim_fit_1794519783171.jpg';
+      import LIVING_CRYSTAL_LIT from '/src/assets/images/living_room_crystal_lit_fit_1794519783128.jpg';
+      import CUSHION_LAYERS from '/src/assets/images/cushion_layers_studio_1794516552777.jpg';
+      import CUSHION_STACK from '/src/assets/images/cushion_stack_studio_1794515589345.jpg';
+
       (function() {
         // §2 Assets
         const SKY = "https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261109_013341_08629ffd-6ab5-44a8-bec8-f1939ab3a6cd.png&w=2048&q=88";
@@ -803,9 +1937,158 @@
         const gS = document.getElementById('gS');
         const gK = document.getElementById('gK');
 
+        const fRoomEl = document.getElementById('f-room');
+        const fRoomDimEl = document.getElementById('f-room-dim');
+        const fRoomLitEl = document.getElementById('f-room-lit');
+        const fCardEl = document.getElementById('f-card');
+        const cushionStackLayersEl = document.getElementById('cushion-stack-layers');
+        const cushionShadowEl = document.getElementById('cushion-floor-shadow');
+        const cushionLayerEls = [
+          document.getElementById('cushion-layer-0'),
+          document.getElementById('cushion-layer-1'),
+          document.getElementById('cushion-layer-2')
+        ];
         skyEl.style.backgroundImage = 'url("' + SKY + '")';
         balloonsEl.style.backgroundImage = 'url("' + BALLOONS + '")';
         kitchenEl.style.backgroundImage = 'url("' + KITCHEN + '")';
+        if (fRoomDimEl) fRoomDimEl.src = LIVING_CRYSTAL_DIM;
+        if (fRoomLitEl) fRoomLitEl.src = LIVING_CRYSTAL_LIT;
+
+        // Extract 3 grounded photographic cushion layers & measure exact visual bottom/top per cushion
+        let cushionLayersReady = false;
+        const cushionMetrics = [null, null, null];
+        function buildPhotographicCushionLayers() {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = function() {
+            try {
+              const W = img.naturalWidth;
+              const H = img.naturalHeight;
+              const srcCanvas = document.createElement('canvas');
+              srcCanvas.width = W;
+              srcCanvas.height = H;
+              const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+              sctx.drawImage(img, 0, 0);
+
+              // Sample top-left 12% for seamless #f-card studio tint
+              const sData = sctx.getImageData(0, 0, Math.max(8, Math.floor(W * 0.12)), Math.max(8, Math.floor(H * 0.12))).data;
+              let rSum = 0, gSum = 0, bSum = 0;
+              const pixCount = sData.length / 4;
+              for (let i = 0; i < sData.length; i += 4) {
+                rSum += sData[i];
+                gSum += sData[i + 1];
+                bSum += sData[i + 2];
+              }
+              if (fCardEl) {
+                fCardEl.style.background = 'rgb(' + Math.floor(rSum / pixCount) + ',' + Math.floor(gSum / pixCount) + ',' + Math.floor(bSum / pixCount) + ')';
+              }
+
+              // Vertical bands for Bottom (Linen), Middle (Ochre), Top (Slate)
+              const bands = [
+                { y0: 0.595, y1: 0.855 },
+                { y0: 0.365, y1: 0.605 },
+                { y0: 0.135, y1: 0.370 }
+              ];
+
+              bands.forEach(function(band, idx) {
+                const targetCanvas = cushionLayerEls[idx];
+                if (!targetCanvas) return;
+                const sy = Math.floor(band.y0 * H);
+                const sh = Math.floor((band.y1 - band.y0) * H);
+                const sx = Math.floor(W * 0.08);
+                const sw = Math.floor(W * 0.84);
+
+                targetCanvas.width = sw;
+                targetCanvas.height = sh;
+                const cctx = targetCanvas.getContext('2d', { willReadFrequently: true });
+                cctx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+
+                const imgD = cctx.getImageData(0, 0, sw, sh);
+                const d = imgD.data;
+
+                // Perimeter flood-fill against per-row side studio color so interior cushion fibers stay 100% solid
+                const visited = new Uint8Array(sw * sh);
+                const queue = new Int32Array(sw * sh);
+                let head = 0, tail = 0;
+
+                function rowBg(y) {
+                  const li = (y * sw + 2) * 4;
+                  const ri = (y * sw + (sw - 3)) * 4;
+                  return [
+                    (d[li] + d[ri]) * 0.5,
+                    (d[li + 1] + d[ri + 1]) * 0.5,
+                    (d[li + 2] + d[ri + 2]) * 0.5
+                  ];
+                }
+
+                function push(x, y) {
+                  const p = y * sw + x;
+                  if (visited[p]) return;
+                  visited[p] = 1;
+                  queue[tail++] = p;
+                }
+
+                for (let x = 0; x < sw; x++) {
+                  push(x, 0);
+                  push(x, sh - 1);
+                }
+                for (let y = 0; y < sh; y++) {
+                  push(0, y);
+                  push(sw - 1, y);
+                }
+
+                while (head < tail) {
+                  const p = queue[head++];
+                  const x = p % sw;
+                  const y = (p - x) / sw;
+                  const pi = p * 4;
+                  const bg = rowBg(y);
+                  const dr = d[pi] - bg[0];
+                  const dg = d[pi + 1] - bg[1];
+                  const db = d[pi + 2] - bg[2];
+                  const dist = Math.sqrt(dr * dr + dg * dg + db * db);
+
+                  if (dist < 26) {
+                    d[pi + 3] = 0;
+                    if (x > 0) push(x - 1, y);
+                    if (x < sw - 1) push(x + 1, y);
+                    if (y > 0) push(x, y - 1);
+                    if (y < sh - 1) push(x, y + 1);
+                  } else if (dist < 44) {
+                    const fade = (dist - 26) / 18;
+                    d[pi + 3] = Math.round(fade * 255);
+                  }
+                }
+
+                cctx.putImageData(imgD, 0, 0);
+
+                // Measure exact opaque top & bottom pixels so bottom cushion touches ground cleanly & upper cushions sit flush
+                let minY = sh;
+                let maxY = 0;
+                for (let y = 0; y < sh; y++) {
+                  for (let x = 0; x < sw; x++) {
+                    if (d[(y * sw + x) * 4 + 3] > 60) {
+                      if (y < minY) minY = y;
+                      if (y > maxY) maxY = y;
+                    }
+                  }
+                }
+                cushionMetrics[idx] = {
+                  w: sw,
+                  h: sh,
+                  minY: minY < maxY ? minY : 0,
+                  maxY: maxY > minY ? maxY : sh
+                };
+              });
+
+              cushionLayersReady = true;
+            } catch (e) {
+              // Keep graceful fallback
+            }
+          };
+          img.src = CUSHION_LAYERS;
+        }
+        buildPhotographicCushionLayers();
 
         // Pots video & colour sampling (§6.3)
         const potsVideo = document.getElementById('pots');
@@ -868,15 +2151,38 @@
           dropEl.addEventListener('mouseleave', scheduleClose);
         }
 
-        // Smooth scroll handling for 'Shop' and anchor links
+        // Smooth scroll handling for 'Shop', footer 'Back to top', and anchor links
+        function smoothScrollToY(targetY, duration) {
+          const startY = window.scrollY;
+          const diff = targetY - startY;
+          if (Math.abs(diff) < 1) return;
+          const dur = duration || 650;
+          const startTime = performance.now();
+
+          function easeOutCubic(t) {
+            return 1 - Math.pow(1 - t, 3);
+          }
+
+          function step(now) {
+            const elapsed = now - startTime;
+            const t = Math.min(1, elapsed / dur);
+            window.scrollTo(0, startY + diff * easeOutCubic(t));
+            if (t < 1) {
+              requestAnimationFrame(step);
+            }
+          }
+          requestAnimationFrame(step);
+        }
+
         function scrollToTarget(targetEl) {
           if (!targetEl) return;
+          if (targetEl.id === 'hero') {
+            smoothScrollToY(0, 750);
+            return;
+          }
           const navOffset = window.innerHeight * 0.093;
-          const targetY = targetEl.getBoundingClientRect().top + window.scrollY - navOffset;
-          window.scrollTo({
-            top: Math.max(0, targetY),
-            behavior: 'smooth'
-          });
+          const targetY = Math.max(0, targetEl.getBoundingClientRect().top + window.scrollY - navOffset);
+          smoothScrollToY(targetY, 680);
         }
 
         document.addEventListener('click', function(e) {
@@ -899,14 +2205,255 @@
             const targetEl = document.querySelector(href);
             if (targetEl) {
               e.preventDefault();
-              // Always close dropdown strip when navigating
               document.body.classList.remove('menu');
+              document.body.classList.remove('search');
               if (closeTimer) {
                 clearTimeout(closeTimer);
                 closeTimer = null;
               }
               scrollToTarget(targetEl);
             }
+          }
+        });
+
+        // Collapsible Footer Dropdowns (Shop, Innovation, About, Care & Help) to minimize scroll length
+        const footerDropdowns = document.getElementById('footer-dropdowns');
+        if (footerDropdowns) {
+          const cols = footerDropdowns.querySelectorAll('.f-col');
+          function closeAllFooterCols(exceptCol) {
+            cols.forEach(function(col) {
+              if (col === exceptCol) return;
+              col.classList.remove('is-open');
+              const btn = col.querySelector('.f-col-trigger');
+              if (btn) btn.setAttribute('aria-expanded', 'false');
+            });
+          }
+
+          cols.forEach(function(col) {
+            const btn = col.querySelector('.f-col-trigger');
+            if (!btn) return;
+            btn.addEventListener('click', function() {
+              const opening = !col.classList.contains('is-open');
+              closeAllFooterCols(col);
+              col.classList.toggle('is-open', opening);
+              btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+            });
+          });
+
+          footerDropdowns.querySelectorAll('a').forEach(function(link) {
+            link.addEventListener('click', function() {
+              closeAllFooterCols(null);
+            });
+          });
+
+          document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+              closeAllFooterCols(null);
+            }
+          });
+
+          document.addEventListener('click', function(e) {
+            if (!footerDropdowns.contains(e.target)) {
+              closeAllFooterCols(null);
+            }
+          });
+        }
+
+        // Newsletter inline confirmation
+        const newsletterForm = document.getElementById('newsletter-form');
+        const newsletterStatus = document.getElementById('newsletter-status');
+        if (newsletterForm && newsletterStatus) {
+          newsletterForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const input = newsletterForm.querySelector('input');
+            if (input) input.value = '';
+            newsletterStatus.textContent = 'Thank you for subscribing to nuur!';
+            setTimeout(function() {
+              newsletterStatus.textContent = '';
+            }, 4000);
+          });
+        }
+
+        // Functional Search & Icon Results
+        const SEARCH_ITEMS = [
+          {
+            title: 'nuur PRO Briefcase Kit',
+            sub: 'Portable cookware carry case',
+            keywords: 'briefcase bag carry case travel portable pro kit chef nuur',
+            href: '#kitchen',
+            icon: '<rect x="5" y="10" width="26" height="19" rx="2"/><path d="M13 10 V7 C13 5.5 14 5 15 5 H21 C22 5 23 5.5 23 7 V10"/><path d="M5 17 H31"/><path d="M16 17 V20 H20 V17"/>'
+          },
+          {
+            title: 'Stack-smart™ System',
+            sub: 'Save up to 50% cupboard space',
+            keywords: 'stack smart nesting cubes storage space saving',
+            href: '#kitchen',
+            icon: '<polygon points="18,4 25,8 25,16 18,20 11,16 11,8"/><path d="M11 8 L18 12 L25 8 M18 12 L18 20"/><polygon points="11,20 18,24 18,32 11,28"/><polygon points="25,20 18,24 18,32 25,28"/>'
+          },
+          {
+            title: 'Balloon-Drop Grill Pan',
+            sub: 'Folding V-hinge grill pan',
+            keywords: 'grill pan folding balloon drop sky counter',
+            href: '#hero',
+            icon: '<rect x="7" y="10" width="22" height="16" rx="3"/><line x1="12" y1="14" x2="12" y2="22"/><line x1="18" y1="14" x2="18" y2="22"/><line x1="24" y1="14" x2="24" y2="22"/><path d="M18 10 V5"/>'
+          },
+          {
+            title: 'EverCoat™ Ceramic',
+            sub: 'Non-toxic smooth release',
+            keywords: 'evercoat leaf ceramic nonstick coating safe',
+            href: '#kitchen',
+            icon: '<path d="M8 28 C8 15 17 7 30 7 C30 20 21 28 8 28 Z"/><path d="M8 28 C14 24 19 19 24 14"/>'
+          },
+          {
+            title: 'Shop All Cookware',
+            sub: 'Explore the full nuur range',
+            keywords: 'shop all store catalog cookware collection nuur',
+            href: '#kitchen',
+            icon: '<rect x="5" y="14" width="26" height="17"/><path d="M3 14 L6 6 L30 6 L33 14"/><path d="M14 31 L14 22 L22 22 L22 31"/><rect x="9" y="18" width="4" height="3"/>'
+          },
+          {
+            title: 'Family Sized Sets',
+            sub: 'Generous capacity for gatherings',
+            keywords: 'family sized group dinner pots pans set',
+            href: '#kitchen',
+            icon: '<circle cx="11" cy="11" r="3.5"/><circle cx="25" cy="11" r="3.5"/><circle cx="18" cy="15" r="3"/><path d="M5 28 C5 21 17 21 17 28"/><path d="M19 28 C19 21 31 21 31 28"/><path d="M13 31 C13 25.5 23 25.5 23 31"/>'
+          },
+          {
+            title: 'Pro Performance',
+            sub: 'Rapid thermal induction core',
+            keywords: 'pro performance bolt fast heat induction thermal',
+            href: '#kitchen',
+            icon: '<circle cx="18" cy="18" r="14"/><polygon points="20,7 13,19 19,19 16,29 24,16 18,16"/>'
+          },
+          {
+            title: 'sella Wall-Lit Living Room',
+            sub: 'Scroll-reactive sconce lighting',
+            keywords: 'sella living room wall light sconce daybed cushion ambient warm',
+            href: '#furniture-hero',
+            icon: '<path d="M12 10 V7 C12 5 14 4 18 4 C22 4 24 5 24 7 V10"/><rect x="13" y="10" width="10" height="12" rx="2"/><path d="M10 26 L14 22 M26 26 L22 22 M18 28 V24"/>'
+          },
+          {
+            title: 'Plush Cushion Collection',
+            sub: 'Ochre, Navy, Slate & Warm Linen',
+            keywords: 'cushion pillow seat ochre navy slate linen fabric living furniture sella',
+            href: '#f-card',
+            icon: '<rect x="7" y="9" width="22" height="18" rx="6"/><path d="M12 18 H24"/><circle cx="15" cy="18" r="1.2"/><circle cx="21" cy="18" r="1.2"/>'
+          },
+          {
+            title: 'Care, Warranty & Journal',
+            sub: 'Lifetime support & recipes',
+            keywords: 'warranty care help journal recipes support footer',
+            href: '#footer',
+            icon: '<path d="M8 7 H24 C26 7 28 9 28 11 V29 L18 24 L8 29 V11 C8 9 10 7 12 7"/><line x1="13" y1="13" x2="23" y2="13"/><line x1="13" y1="17" x2="20" y2="17"/>'
+          }
+        ];
+
+        const searchBtn = document.getElementById('search');
+        const searchPanel = document.getElementById('search-panel');
+        const searchInput = document.getElementById('search-input');
+        const searchClear = document.getElementById('search-clear');
+        const searchClose = document.getElementById('search-close');
+        const searchMeta = document.getElementById('search-meta');
+        const searchResults = document.getElementById('search-results');
+
+        function renderSearchResults(query) {
+          if (!searchResults || !searchMeta) return;
+          const q = (query || '').trim().toLowerCase();
+          if (searchClear) {
+            searchClear.classList.toggle('visible', q.length > 0);
+          }
+
+          const matches = q
+            ? SEARCH_ITEMS.filter(function(item) {
+                return (
+                  item.title.toLowerCase().indexOf(q) !== -1 ||
+                  item.sub.toLowerCase().indexOf(q) !== -1 ||
+                  item.keywords.toLowerCase().indexOf(q) !== -1
+                );
+              })
+            : SEARCH_ITEMS;
+
+          if (!q) {
+            searchMeta.textContent = 'Popular searches & icons (' + matches.length + ')';
+          } else {
+            searchMeta.textContent = matches.length + (matches.length === 1 ? ' result' : ' results') + ' for "' + query.trim() + '"';
+          }
+
+          if (matches.length === 0) {
+            searchResults.innerHTML = '<div class="search-empty">No matching items for "' + query.trim().replace(/</g, '&lt;') + '". Try searching for Briefcase, Grill, Stack-smart, or EverCoat.</div>';
+            return;
+          }
+
+          searchResults.innerHTML = matches.map(function(item) {
+            return (
+              '<a href="' + item.href + '" class="search-result">' +
+                '<span class="sr-icon-wrap">' +
+                  '<svg class="sr-icon" viewBox="0 0 36 36">' + item.icon + '</svg>' +
+                '</span>' +
+                '<span class="sr-text">' +
+                  '<span class="sr-title">' + item.title + '</span>' +
+                  '<span class="sr-sub">' + item.sub + '</span>' +
+                '</span>' +
+              '</a>'
+            );
+          }).join('');
+        }
+
+        function openSearch() {
+          document.body.classList.remove('menu');
+          document.body.classList.add('search');
+          renderSearchResults(searchInput ? searchInput.value : '');
+          if (searchInput) {
+            setTimeout(function() { searchInput.focus(); }, 60);
+          }
+        }
+
+        function closeSearch() {
+          document.body.classList.remove('search');
+        }
+
+        if (searchBtn) {
+          searchBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (document.body.classList.contains('search')) {
+              closeSearch();
+            } else {
+              openSearch();
+            }
+          });
+        }
+        if (searchInput) {
+          searchInput.addEventListener('input', function() {
+            renderSearchResults(searchInput.value);
+          });
+        }
+        if (searchClear) {
+          searchClear.addEventListener('click', function() {
+            if (searchInput) {
+              searchInput.value = '';
+              searchInput.focus();
+            }
+            renderSearchResults('');
+          });
+        }
+        if (searchClose) {
+          searchClose.addEventListener('click', closeSearch);
+        }
+        document.addEventListener('keydown', function(e) {
+          if (e.key === 'Escape' && document.body.classList.contains('search')) {
+            closeSearch();
+          }
+        });
+        const navEl = document.getElementById('nav');
+        document.addEventListener('click', function(e) {
+          if (
+            document.body.classList.contains('search') &&
+            searchPanel &&
+            !searchPanel.contains(e.target) &&
+            navEl &&
+            !navEl.contains(e.target)
+          ) {
+            closeSearch();
           }
         });
 
@@ -1006,7 +2553,157 @@
         }
         cacheGrillFrames();
 
-        // §9 & §10 Geometry measurement in document space
+        // ============================================================================
+        // Stack-smart Living (sella): Falling Stack Cushions, Crystal Light & Kid Jump
+        // ============================================================================
+        const CUSHION_PALETTES = {
+          ochre: { name: 'Sun Ochre', filter: 'saturate(1.06) hue-rotate(0deg)' },
+          navy: { name: 'Twilight Navy', filter: 'saturate(0.92) hue-rotate(196deg) brightness(0.95)' },
+          slate: { name: 'Cool Slate', filter: 'saturate(0.72) hue-rotate(175deg) brightness(1.02)' },
+          linen: { name: 'Warm Linen', filter: 'saturate(0.58) brightness(1.06)' }
+        };
+        let activeCushionKey = 'ochre';
+        let stackState = 'idle'; // 'idle' | 'dropping' | 'stacked'
+        let stackStartTime = 0;
+
+        function triggerCushionDrop() {
+          stackState = 'dropping';
+          stackStartTime = performance.now();
+        }
+
+        function setCushionColor(colorKey) {
+          if (!CUSHION_PALETTES[colorKey]) return;
+          activeCushionKey = colorKey;
+          const labelEl = document.getElementById('active-cushion-name');
+          if (labelEl) labelEl.textContent = CUSHION_PALETTES[colorKey].name;
+          if (cushionStackLayersEl) {
+            cushionStackLayersEl.style.filter = CUSHION_PALETTES[colorKey].filter;
+          }
+
+          document.querySelectorAll('.f-swatch').forEach(function(btn) {
+            btn.classList.toggle('active', btn.getAttribute('data-color') === colorKey);
+          });
+          document.querySelectorAll('.sd-color-btn').forEach(function(btn) {
+            btn.classList.toggle('active', btn.getAttribute('data-color') === colorKey);
+          });
+        }
+
+        const cushionStage = document.getElementById('cushion-stage');
+        if (cushionStage) {
+          cushionStage.addEventListener('click', function() {
+            const keys = Object.keys(CUSHION_PALETTES);
+            const nextIdx = (keys.indexOf(activeCushionKey) + 1) % keys.length;
+            setCushionColor(keys[nextIdx]);
+            triggerCushionDrop();
+          });
+        }
+
+        document.querySelectorAll('.f-swatch, .sd-color-btn').forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            const key = btn.getAttribute('data-color');
+            if (key) {
+              setCushionColor(key);
+              triggerCushionDrop();
+            }
+          });
+        });
+
+        // Interactive Quick-Shop Drawer
+        const sdImg = document.getElementById('sd-img');
+        const sdClose = document.getElementById('sd-close');
+        const sdBackdrop = document.getElementById('shop-backdrop');
+        const sdMinus = document.getElementById('sd-minus');
+        const sdPlus = document.getElementById('sd-plus');
+        const sdQtyVal = document.getElementById('sd-qty-val');
+        const sdAdd = document.getElementById('sd-add');
+        const sdBagNote = document.getElementById('sd-bag-note');
+        const fShopBtn = document.getElementById('f-shop-btn');
+        let sdQty = 1;
+        let bagCount = 0;
+
+        if (sdImg) sdImg.src = CUSHION_STACK;
+
+        function updateDrawerPrice() {
+          const total = sdQty * 240;
+          if (sdQtyVal) sdQtyVal.textContent = String(sdQty);
+          if (sdAdd) sdAdd.textContent = 'Add to Bag — $' + total;
+        }
+
+        function openShopDrawer() {
+          document.body.classList.remove('menu', 'search');
+          document.body.classList.add('drawer');
+          updateDrawerPrice();
+        }
+
+        function closeShopDrawer() {
+          document.body.classList.remove('drawer');
+        }
+
+        if (fShopBtn) fShopBtn.addEventListener('click', openShopDrawer);
+        if (sdClose) sdClose.addEventListener('click', closeShopDrawer);
+        if (sdBackdrop) sdBackdrop.addEventListener('click', closeShopDrawer);
+        if (sdMinus) {
+          sdMinus.addEventListener('click', function() {
+            if (sdQty > 1) {
+              sdQty--;
+              updateDrawerPrice();
+            }
+          });
+        }
+        if (sdPlus) {
+          sdPlus.addEventListener('click', function() {
+            if (sdQty < 12) {
+              sdQty++;
+              updateDrawerPrice();
+            }
+          });
+        }
+        if (sdAdd && sdBagNote) {
+          sdAdd.addEventListener('click', function() {
+            bagCount += sdQty;
+            const cName = CUSHION_PALETTES[activeCushionKey].name;
+            sdBagNote.textContent = 'Added ' + sdQty + '× sella Cushion Set (' + cName + ') · ' + bagCount + ' in bag';
+          });
+        }
+        document.addEventListener('keydown', function(e) {
+          if (e.key === 'Escape' && document.body.classList.contains('drawer')) {
+            closeShopDrawer();
+          }
+        });
+
+        // Smart Camera & Space Measurement Engine is handled by React SmartCameraModal mounted on #smart-cam-root.
+
+        // Interactive Crystal Wall Sconce Controls
+        const sconceBtn1 = document.getElementById('sconce-btn-1');
+        const lightToggle1 = document.getElementById('light-toggle-1');
+        const lightPct1 = document.getElementById('light-pct-1');
+        const lightSlider1 = document.getElementById('light-slider-1');
+
+        let manualLight1 = null;
+        let lastScrollY = window.scrollY;
+        let light1 = 0.12;
+
+        function setManualLight1(val) {
+          manualLight1 = Math.max(0, Math.min(1, val));
+          const pct = Math.round(manualLight1 * 100);
+          if (lightSlider1) lightSlider1.value = String(pct);
+          if (lightPct1) lightPct1.textContent = pct + '%';
+        }
+
+        function toggleSconce1() {
+          const next = light1 > 0.5 ? 0.08 : 1.0;
+          setManualLight1(next);
+        }
+
+        if (sconceBtn1) sconceBtn1.addEventListener('click', toggleSconce1);
+        if (lightToggle1) lightToggle1.addEventListener('click', toggleSconce1);
+        if (lightSlider1) {
+          lightSlider1.addEventListener('input', function() {
+            setManualLight1(Number(lightSlider1.value) / 100);
+          });
+        }
+
+        // §9 & §10 Geometry measurement in document space (Kitchen + Living Rooms)
         let S = { x: 0, y: 0, w: 0, h: 0 };
         let K = { x: 0, y: 0, w: 0, h: 0 };
         let x0 = 0, y0 = 0, c0 = 0;
@@ -1014,10 +2711,22 @@
         let m = 0;
         let end = 1000;
 
+        function mapCoverPoint(boxW, boxH, imgW, imgH, nx, ny) {
+          const sc = Math.max(boxW / imgW, boxH / imgH);
+          const ox = (boxW - imgW * sc) / 2;
+          const oy = (boxH - imgH * sc) / 2;
+          return {
+            x: ox + nx * imgW * sc,
+            y: oy + ny * imgH * sc,
+            scaledH: imgH * sc
+          };
+        }
+
         function measure() {
           const scrollY = window.scrollY;
           const scrollX = window.scrollX;
 
+          // --- Chapter 1: nuur Kitchenware ---
           const sRect = skyEl.getBoundingClientRect();
           S.x = sRect.left + scrollX;
           S.y = sRect.top + scrollY;
@@ -1030,12 +2739,10 @@
           K.w = kRect.width;
           K.h = kRect.height;
 
-          // §9 Grill start state in sky
           x0 = S.x + 0.81 * S.w;
           y0 = S.y + 0.525 * S.h;
           c0 = 0.425 * S.h;
 
-          // Balloons geometry
           const bw = 0.30 * S.w;
           const bh = bw * 2048 / 1360;
           const bLeft = 0.81 * S.w - bw * 0.494;
@@ -1045,7 +2752,6 @@
           balloonsEl.style.left = bLeft + 'px';
           balloonsEl.style.top = bTop + 'px';
 
-          // §10 Kitchen cover-fit mapping & landing gap
           const KI_W = 2688;
           const KI_H = 1520;
           const sc = Math.max(K.w / KI_W, K.h / KI_H);
@@ -1053,7 +2759,6 @@
           const oy = (K.h - KI_H * sc) / 2;
           const H = KI_H * sc;
 
-          // Landing gap point (0.489, 0.641) in document px
           const gx = K.x + ox + 0.489 * KI_W * sc;
           const gy = K.y + oy + 0.641 * KI_H * sc;
 
@@ -1061,7 +2766,6 @@
           x1 = gx;
           y1 = gy - c1 * 0.91 + c1 / 2;
 
-          // Headline block (0.496, 0.125) in kitchen-panel local px
           const ktextLeft = ox + 0.496 * KI_W * sc;
           const ktextTop = oy + 0.125 * KI_H * sc;
           ktextEl.style.left = ktextLeft + 'px';
@@ -1069,10 +2773,8 @@
           kitchenEl.style.setProperty('--kh', (H * 0.0285).toFixed(1) + 'px');
           kitchenEl.style.setProperty('--kp', (H * 0.0205).toFixed(1) + 'px');
 
-          // Scroll end
           end = Math.max(200, K.y - 0.093 * window.innerHeight);
 
-          // Canvas sizing (§8.5)
           m = Math.ceil(Math.max(c0, c1) * 1.05);
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
@@ -1088,33 +2790,90 @@
 
           lastDrawnFrame = -1;
           redrawGrill(true);
+
+          // --- Chapter 2: sella Crystal-Lit Rooms ---
+          if (fRoomEl) {
+            const fRect = fRoomEl.getBoundingClientRect();
+            const sconce1 = mapCoverPoint(fRect.width, fRect.height, 1920, 1080, 0.546, 0.285);
+            const cushion1 = mapCoverPoint(fRect.width, fRect.height, 1920, 1080, 0.72, 0.68);
+            const dimmer1 = mapCoverPoint(fRect.width, fRect.height, 1920, 1080, 0.74, 0.34);
+            const safeDimmerX = Math.max(28, Math.min(fRect.width - 28, dimmer1.x));
+            fRoomEl.style.setProperty('--sx', sconce1.x.toFixed(1) + 'px');
+            fRoomEl.style.setProperty('--sy', sconce1.y.toFixed(1) + 'px');
+            fRoomEl.style.setProperty('--cx', cushion1.x.toFixed(1) + 'px');
+            fRoomEl.style.setProperty('--cy', cushion1.y.toFixed(1) + 'px');
+            fRoomEl.style.setProperty('--lx', safeDimmerX.toFixed(1) + 'px');
+            fRoomEl.style.setProperty('--ly', dimmer1.y.toFixed(1) + 'px');
+          }
+        }
+
+        // Scroll-reactive light curve: illuminates smoothly on entry, dims gently when leaving
+        function computeScrollLight(el) {
+          if (!el) return 0.1;
+          const rect = el.getBoundingClientRect();
+          const vh = window.innerHeight || 800;
+          const panelCenter = rect.top + rect.height * 0.5;
+          const viewCenter = vh * 0.52;
+          const delta = panelCenter - viewCenter;
+
+          if (delta > 0) {
+            const t = 1 - Math.min(1, delta / (vh * 0.78));
+            const smooth = t * t * (3 - 2 * t);
+            return 0.08 + smooth * 0.92;
+          } else {
+            const leaveT = Math.min(1, Math.abs(delta) / (vh * 0.72));
+            const smoothOut = leaveT * leaveT * (3 - 2 * leaveT);
+            return 1.0 - smoothOut * 0.80;
+          }
+        }
+
+        // Heavy upholstered cushion gravity fall + crisp floor thud + minimal damped settle
+        function gravityCushionDrop(t) {
+          if (t <= 0) return { pos: 0, impact: 0, wobble: 0, air: 1 };
+          if (t >= 1) return { pos: 1, impact: 0, wobble: 0, air: 0 };
+          if (t < 0.72) {
+            const u = t / 0.72;
+            return { pos: u * u, impact: 0, wobble: 0, air: 1 - u * 0.90 };
+          }
+          if (t < 0.90) {
+            // Plush wool-cushion compression into surface + subtle heavy 1.8% rebound
+            const b1 = (t - 0.72) / 0.18;
+            const rebound = Math.sin(b1 * Math.PI) * 0.018;
+            const squash = Math.sin(b1 * Math.PI) * 0.088 * (1 - b1 * 0.4);
+            const wobble = Math.sin(b1 * Math.PI * 1.2) * (1 - b1 * 0.55);
+            return { pos: 1 - rebound, impact: squash, wobble: wobble, air: 0 };
+          }
+          const b2 = (t - 0.90) / 0.10;
+          const settleBounce = Math.sin(b2 * Math.PI) * 0.005;
+          return { pos: 1 - settleBounce, impact: Math.sin(b2 * Math.PI) * 0.022, wobble: 0, air: 0 };
         }
 
         // §11 Scroll choreography (rAF)
         let sp = 0;
 
         function tick() {
+          const now = performance.now();
+          const t = now / 1000;
+
+          if (Math.abs(window.scrollY - lastScrollY) > 24) {
+            manualLight1 = null;
+            lastScrollY = window.scrollY;
+          }
+
+          // --- Chapter 1: Kitchen Grill ---
           const target = end > 0 ? window.scrollY / end : 0;
           sp += (target - sp) * 0.18;
-          if (Math.abs(target - sp) < 0.0005) {
-            sp = target;
-          }
+          if (Math.abs(target - sp) < 0.0005) sp = target;
           const p = Math.min(1, Math.max(0, sp));
 
-          // Fall parameter q
           const q = Math.min(1, Math.max(0, (p - 0.02) / 0.9));
-
-          // Curves
           const fall = Math.pow(q, 1.75);
-          const sq = q * q * (3 - 2 * q); // smoothstep
+          const sq = q * q * (3 - 2 * q);
 
-          // Idle motion
-          const t = performance.now() / 1000;
           const idle = 1 - Math.min(1, Math.max(0, p * 12));
           const bob = idle * Math.sin(1.9 * t) * 6;
           const sway = idle * Math.sin(1.3 * t) * 1.4;
 
-          // Grill state
           const x = x0 + (x1 - x0) * sq;
           const y = y0 + (y1 - y0) * fall + bob;
           const size = c0 + (c1 - c0) * sq;
@@ -1124,31 +2883,150 @@
           currentFrameIndex = ready ? Math.round(fClamped * 47) : 0;
           redrawGrill(false);
 
-          // Canvas transforms (§11.5)
           const scl = m > 0 ? size / m : 1;
           gS.style.transform = 'translate(' + (x - S.x - m / 2) + 'px, ' + (y - S.y - m / 2) + 'px) rotate(' + tilt + 'deg) scale(' + scl + ')';
           gK.style.transform = 'translate(' + (x - K.x - m / 2) + 'px, ' + (y - K.y - m / 2) + 'px) rotate(' + tilt + 'deg) scale(' + scl + ')';
 
-          // Balloons release (§11.6)
           const r = Math.min(1, Math.max(0, p * 1.25));
           const bX = r * -0.06 * S.w;
           const bY = bob - r * 1.25 * S.h;
           const bRot = sway * 1.6 - r * 6;
           balloonsEl.style.transform = 'translate(' + bX + 'px, ' + bY + 'px) rotate(' + bRot + 'deg)';
 
-          // Landed state (§11.7)
           if (p > 0.9) {
             document.body.classList.add('landed');
           } else {
             document.body.classList.remove('landed');
           }
 
+          // --- Chapter 2a: Crystal Wall Sconce Living Room ---
+          const targetL1 = manualLight1 !== null ? manualLight1 : computeScrollLight(fRoomEl);
+          light1 += (targetL1 - light1) * 0.10;
+          if (Math.abs(targetL1 - light1) < 0.001) light1 = targetL1;
+
+          if (fRoomEl) {
+            fRoomEl.style.setProperty('--l', light1.toFixed(3));
+          }
+          if (manualLight1 === null) {
+            const pct = Math.round(light1 * 100);
+            if (lightSlider1) lightSlider1.value = String(pct);
+            if (lightPct1) lightPct1.textContent = pct + '%';
+          }
+
+          // --- Chapter 2b: Cushions Real Gravity Fall (First Cushion Touches Ground) ---
+          if (fCardEl && cushionLayersReady && cushionStage) {
+            const cRect = fCardEl.getBoundingClientRect();
+            const vh = window.innerHeight || 800;
+            const cInView = cRect.top < vh * 0.85 && cRect.bottom > vh * 0.14;
+            const cFar = cRect.top > vh * 0.96 || cRect.bottom < vh * 0.04;
+
+            if (cFar) {
+              stackState = 'idle';
+            } else if (cInView && stackState === 'idle') {
+              triggerCushionDrop();
+            }
+
+            const stageH = cushionStage.clientHeight || 420;
+            const stageW = cushionStage.clientWidth || 320;
+            const groundY = stageH - 2;
+
+            // Compute exact visual resting Y per cushion from trimmed alpha bounds so cushion 0 rests flush on groundY
+            const visTop = [];
+            const visBot = [];
+            const visH = [];
+            for (let i = 0; i < 3; i++) {
+              const el = cushionLayerEls[i];
+              const mt = cushionMetrics[i];
+              if (el && mt) {
+                const dw = el.clientWidth || stageW * 0.88;
+                const sc = dw / mt.w;
+                visTop[i] = mt.minY * sc;
+                visBot[i] = mt.maxY * sc;
+                visH[i] = Math.max(20, visBot[i] - visTop[i]);
+                el.style.transformOrigin = '50% ' + ((mt.maxY / mt.h) * 100).toFixed(1) + '%';
+              } else {
+                visTop[i] = 0;
+                visBot[i] = stageH * 0.22;
+                visH[i] = stageH * 0.22;
+              }
+            }
+
+            const restTops = [];
+            restTops[0] = groundY - visBot[0];
+            restTops[1] = (restTops[0] + visTop[0] + visH[0] * 0.24) - visBot[1];
+            restTops[2] = (restTops[1] + visTop[1] + visH[1] * 0.24) - visBot[2];
+
+            const startDropPx = -stageH * 0.65;
+            const restOffsetsX = [-3, 7, -5];
+            const airOffsetsX = [-10, 14, -12];
+            const restAngles = [-0.7, 1.9, -1.6];
+            const airAngles = [2.8, -3.6, 3.8];
+            const wobbleAmps = [1.1, -1.6, 2.0];
+            const timings = [
+              { delay: 0.00, dur: 0.36 },
+              { delay: 0.19, dur: 0.37 },
+              { delay: 0.38, dur: 0.38 }
+            ];
+
+            let elapsedSec = 0;
+            if (stackState === 'dropping') {
+              elapsedSec = (now - stackStartTime) / 1000;
+              if (elapsedSec >= 0.84) {
+                stackState = 'stacked';
+              }
+            } else if (stackState === 'stacked') {
+              elapsedSec = 2.0;
+            }
+
+            const physList = [];
+            for (let i = 0; i < 3; i++) {
+              const tm = timings[i];
+              const localT = stackState === 'idle' ? 0 : Math.min(1, Math.max(0, (elapsedSec - tm.delay) / tm.dur));
+              physList.push({ localT: localT, phys: gravityCushionDrop(localT) });
+            }
+
+            for (let i = 0; i < 3; i++) {
+              const el = cushionLayerEls[i];
+              if (!el) continue;
+              const localT = physList[i].localT;
+              const phys = physList[i].phys;
+
+              // Downward weight compression transferred from cushions landing above (without moving bottom off ground)
+              let abovePressSy = 0;
+              if (i < 2) {
+                abovePressSy = physList[i + 1].phys.impact * 0.55;
+              }
+              if (i === 0 && physList[2]) {
+                abovePressSy += physList[2].phys.impact * 0.25;
+              }
+
+              const yPx = restTops[i] + startDropPx * (1 - phys.pos);
+              const xPx = restOffsetsX[i] + (airOffsetsX[i] - restOffsetsX[i]) * phys.air;
+              const rot = restAngles[i] + (airAngles[i] - restAngles[i]) * phys.air + phys.wobble * wobbleAmps[i];
+              const sy = 1 - phys.impact - abovePressSy;
+              const sx = 1 + (phys.impact + abovePressSy) * 0.45;
+              const alpha = stackState === 'idle' ? 0 : Math.min(1, 0.40 + localT * 5.0);
+
+              el.style.top = '0px';
+              el.style.opacity = alpha.toFixed(3);
+              el.style.transform = 'translate(calc(-50% + ' + xPx.toFixed(1) + 'px), ' + yPx.toFixed(1) + 'px) rotate(' + rot.toFixed(2) + 'deg) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')';
+            }
+
+            if (cushionShadowEl) {
+              const c0 = physList[0];
+              const proximity = stackState === 'idle' ? 0 : Math.pow(Math.max(0, c0.phys.pos), 1.8);
+              cushionShadowEl.style.opacity = proximity.toFixed(3);
+              cushionShadowEl.style.transform = 'translateX(calc(-50% - 3px)) scaleX(' + (0.64 + proximity * 0.36).toFixed(3) + ')';
+            }
+          }
+
           requestAnimationFrame(tick);
         }
 
         // §11.8 Debug hook
-        window.__olla = {
+        window.__nuur = {
           get p() { return sp; },
+          get light1() { return light1; },
           get ready() { return frames.length; },
           measure: measure
         };
