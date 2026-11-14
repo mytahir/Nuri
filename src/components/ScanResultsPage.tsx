@@ -343,7 +343,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
           {!user ? (
             <div className="mt-3 rounded-2xl border border-[#dcd8cc] bg-[#faf8f2] p-4">
               <p className="text-xs text-[#141a4a]">
-                Sign in with your <strong>noor Customer</strong> Google account to browse Registered Stores and send your request.
+                Sign in with your <strong>noor-smart Customer</strong> Google account to browse Registered Stores and send your request.
               </p>
               <button
                 type="button"
@@ -422,7 +422,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
             />
             <span>
               I agree to share these scan photos &amp; measurements with{' '}
-              <strong>{selectedBusiness ? selectedBusiness.businessName : 'noor space specialists'}</strong>.
+              <strong>{selectedBusiness ? selectedBusiness.businessName : 'noor-smart space specialists'}</strong>.
             </span>
           </label>
 

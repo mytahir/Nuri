@@ -109,16 +109,16 @@ export const PWAInstallPrompt: React.FC = () => {
       {!isInstalled && pageReady && bannerVisible && (
         <div
           role="region"
-          aria-label="Install noor web app"
+          aria-label="Install noor-smart web app"
           className="fixed bottom-4 left-4 z-[75] flex max-w-[calc(100vw-7.5rem)] items-center gap-3 rounded-2xl border border-white/15 bg-[#141a4a]/95 px-3.5 py-2.5 text-white shadow-2xl backdrop-blur-md sm:max-w-xs"
         >
           <img
             src="/pwa-192x192.png"
-            alt="noor app icon"
+            alt="noor-smart app icon"
             className="h-10 w-10 shrink-0 rounded-xl border border-white/15 object-cover"
           />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-xs font-semibold text-white">Install noor App</div>
+            <div className="truncate text-xs font-semibold text-white">Install noor-smart App</div>
             <div className="truncate text-[11px] text-white/75">
               {isInstallable
                 ? 'One-tap access from home screen'
@@ -162,7 +162,7 @@ export const PWAInstallPrompt: React.FC = () => {
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#141a4a] text-[#f7d23a]">
                   {isIOS ? <Share className="h-4 w-4" /> : <Smartphone className="h-4 w-4" />}
                 </div>
-                <h3 className="text-base font-semibold">Install noor Web App</h3>
+                <h3 className="text-base font-semibold">Install noor-smart Web App</h3>
               </div>
               <button
                 type="button"
@@ -183,7 +183,7 @@ export const PWAInstallPrompt: React.FC = () => {
                   2. Scroll down and tap <strong>Add to Home Screen</strong>.
                 </li>
                 <li>
-                  3. Tap <strong>Add</strong> to launch <strong>noor</strong> anytime.
+                  3. Tap <strong>Add</strong> to launch <strong>noor-smart</strong> anytime.
                 </li>
               </ol>
             ) : (

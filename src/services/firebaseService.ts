@@ -552,7 +552,7 @@ export async function submitQuotationRequest(params: {
         businessId: params.selectedBusiness.businessId,
         businessName: params.selectedBusiness.businessName,
         clientUid: params.user.uid,
-        clientName: (params.user.displayName || params.user.email || 'noor Customer').slice(0, 120),
+        clientName: (params.user.displayName || params.user.email || 'noor-smart Customer').slice(0, 120),
         clientEmail: (params.user.email || `${params.user.uid}@noor.customer`).slice(0, 320),
         scanId: params.scan.scanId,
         roomType: params.scan.roomType,

@@ -20,9 +20,9 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'noor — Kitchenware & Living',
-          short_name: 'noor',
-          description: 'noor kitchenware, living, and smart space scanning web app.',
+          name: 'noor-smart — Kitchenware & Living',
+          short_name: 'noor-smart',
+          description: 'noor-smart kitchenware, living, and smart space scanning web app.',
           theme_color: '#141a4a',
           background_color: '#141a4a',
           display: 'standalone',

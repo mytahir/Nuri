@@ -6,6 +6,7 @@ import {
   Eye,
   FolderOpen,
   Grid3X3,
+  Lock,
   Pause,
   Play,
   Plus,
@@ -303,6 +304,11 @@ export const SmartCameraModal: React.FC = () => {
     verifyFirestoreConnection().catch(() => {});
     const unsub = subscribeAuthState((u) => {
       setUser(u);
+      if (u) {
+        setCaptureWarning((prev) =>
+          prev && prev.toLowerCase().includes('sign in') ? null : prev
+        );
+      }
     });
 
     const handleOpenEvent = async () => {
@@ -764,6 +770,12 @@ export const SmartCameraModal: React.FC = () => {
   };
 
   const handleCapture = () => {
+    const activeUser = user || auth.currentUser;
+    if (!activeUser) {
+      setCaptureWarning('Please sign in to capture photos');
+      handleSignIn();
+      return;
+    }
     const video = videoRef.current;
     if (!video || !video.videoWidth || permission !== 'granted') {
       setCaptureWarning('Enable camera first');
@@ -891,6 +903,13 @@ export const SmartCameraModal: React.FC = () => {
   const handleFallbackFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
+    const activeUser = user || auth.currentUser;
+    if (!activeUser) {
+      e.target.value = '';
+      setCaptureWarning('Please sign in to capture or upload photos');
+      handleSignIn();
+      return;
+    }
     try {
       const uploaded: CapturedScanPhoto[] = [];
       for (let i = 0; i < Math.min(files.length, 6); i++) {
@@ -1048,7 +1067,7 @@ export const SmartCameraModal: React.FC = () => {
       className="fixed inset-0 z-[120] overflow-hidden bg-black text-white"
       role="dialog"
       aria-modal="true"
-      aria-label="NOOR Smart Camera"
+      aria-label="noor-smart Camera"
     >
       {/* STAGE 1: CLEAN FULL-SCREEN TRANSPARENT CAMERA VIEWFINDER */}
       {stage === 'camera' && (
@@ -1461,6 +1480,17 @@ export const SmartCameraModal: React.FC = () => {
                         : 'Enable Smart Camera'}
                 </h2>
                 <div className="mt-4 flex flex-col gap-2.5">
+                  {!user && (
+                    <button
+                      type="button"
+                      onClick={handleSignIn}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white py-2.5 text-xs font-semibold text-[#141a4a] hover:bg-white/90"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      Sign In to Capture
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     disabled={permission === 'requesting'}
@@ -1470,7 +1500,16 @@ export const SmartCameraModal: React.FC = () => {
                     {permission === 'requesting' ? 'Waiting…' : 'Allow Camera'}
                   </button>
 
-                  <label className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-white/15 py-2.5 text-xs font-semibold text-white hover:bg-white/25">
+                  <label
+                    onClick={(ev) => {
+                      if (!user && !auth.currentUser) {
+                        ev.preventDefault();
+                        setCaptureWarning('Please sign in to upload photos');
+                        handleSignIn();
+                      }
+                    }}
+                    className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-white/15 py-2.5 text-xs font-semibold text-white hover:bg-white/25"
+                  >
                     <Upload className="h-4 w-4" />
                     Upload Photos
                     <input
@@ -1539,6 +1578,20 @@ export const SmartCameraModal: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
             className="pointer-events-none absolute bottom-4 left-0 right-0 z-20 flex flex-col items-center gap-2.5 px-3"
           >
+            {!user && (
+              <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-[#f7d23a]/50 bg-[#141a4a]/90 px-3.5 py-1.5 text-xs text-white shadow-lg backdrop-blur-md">
+                <Lock className="h-3.5 w-3.5 text-[#f7d23a]" />
+                <span>Sign in required to capture</span>
+                <button
+                  type="button"
+                  onClick={handleSignIn}
+                  className="rounded-full bg-[#f7d23a] px-2.5 py-0.5 text-[11px] font-semibold text-[#141a4a] hover:bg-[#eab32e]"
+                >
+                  Sign In
+                </button>
+              </div>
+            )}
+
             {/* Compact Translucent Mode & Scan State Floating Pills */}
             <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
               <button
@@ -1620,11 +1673,15 @@ export const SmartCameraModal: React.FC = () => {
                 type="button"
                 onClick={handleCapture}
                 disabled={permission !== 'granted' || scanRunState === 'paused'}
-                aria-label="Capture"
-                title="Capture"
-                className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-[#f7d23a] bg-white text-[#141a4a] shadow-xl transition hover:scale-105 active:scale-95 disabled:opacity-45"
+                aria-label={user ? 'Capture' : 'Sign in required to capture'}
+                title={user ? 'Capture' : 'Sign in required to capture'}
+                className={`relative flex h-16 w-16 items-center justify-center rounded-full border-4 shadow-xl transition active:scale-95 disabled:opacity-45 ${
+                  user
+                    ? 'border-[#f7d23a] bg-white text-[#141a4a] hover:scale-105'
+                    : 'border-white/50 bg-white/75 text-[#141a4a]/70'
+                }`}
               >
-                <Camera className="h-6 w-6" />
+                {user ? <Camera className="h-6 w-6" /> : <Lock className="h-6 w-6" />}
               </button>
 
               <button

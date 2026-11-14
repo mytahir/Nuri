@@ -79,7 +79,7 @@ function normalizeCustomerName(name?: string): string {
   const trimmed = (name || '').trim();
   if (!trimmed) return 'Customer';
   return trimmed
-    .replace(/\b(?:nuur|noor)\s+client\b/gi, 'noor Customer')
+    .replace(/\b(?:nuur|noor)\s+client\b/gi, 'noor-smart Customer')
     .replace(/\bclient\b/gi, 'Customer');
 }
 
@@ -611,7 +611,7 @@ export const AccountAndBusinessModal: React.FC = () => {
       className="fixed inset-0 z-[150] flex items-center justify-center bg-[#0d1130]/75 p-3 backdrop-blur-sm sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="noor Accounts and Business Portal"
+      aria-label="noor-smart Accounts and Business Portal"
       onClick={() => setIsOpen(false)}
     >
       <div
@@ -721,7 +721,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                     <span>
                       Currently signed in as <strong>{user.displayName || user.email}</strong> (
-                      {accountType === 'business' ? 'noor Business' : 'noor Customer'})
+                      {accountType === 'business' ? 'noor-smart Business' : 'noor-smart Customer'})
                     </span>
                   </div>
                   {accountType === 'business' ? (
@@ -745,7 +745,7 @@ export const AccountAndBusinessModal: React.FC = () => {
               )}
 
               <div className="grid gap-5 md:grid-cols-2">
-                {/* Option 1: noor Customer */}
+                {/* Option 1: noor-smart Customer */}
                 <div className="flex flex-col justify-between rounded-3xl border border-[#dcd8cc] bg-white p-6 shadow-sm transition hover:border-[#141a4a]">
                   <div>
                     <div className="flex items-center justify-between">
@@ -756,7 +756,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                         For Customers
                       </span>
                     </div>
-                    <h3 className="mt-4 text-2xl font-semibold text-[#141a4a]">noor</h3>
+                    <h3 className="mt-4 text-2xl font-semibold text-[#141a4a]">noor-smart</h3>
                     <p className="mt-1.5 text-xs leading-relaxed text-[#555977]">
                       Capture your kitchen or living room using the Smart Camera, verify AI measurements, and select a store from Registered Stores to receive AI room previews &amp; Nigerian Naira (₦) quotes.
                     </p>
@@ -779,11 +779,11 @@ export const AccountAndBusinessModal: React.FC = () => {
                     className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#141a4a] px-5 py-3.5 text-xs font-semibold text-white transition hover:bg-[#232c75] disabled:opacity-50"
                   >
                     <GoogleMark />
-                    {authBusy === 'client' ? 'Signing in…' : 'Continue with Google as noor Customer'}
+                    {authBusy === 'client' ? 'Signing in…' : 'Continue with Google as noor-smart Customer'}
                   </button>
                 </div>
 
-                {/* Option 2: noor Business */}
+                {/* Option 2: noor-smart Business */}
                 <div className="flex flex-col justify-between rounded-3xl border-2 border-[#141a4a] bg-[#141a4a] p-6 text-white shadow-lg">
                   <div>
                     <div className="flex items-center justify-between">
@@ -795,7 +795,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                       </span>
                     </div>
                     <h3 className="mt-4 text-2xl font-semibold text-white">
-                      noor <span className="text-[#f7d23a]">Business</span>
+                      noor-smart <span className="text-[#f7d23a]">Business</span>
                     </h3>
                     <p className="mt-1.5 text-xs leading-relaxed text-white/80">
                       Sign in with Google, register your store profile to appear inside Registered Stores, upload items from your Gallery, generate AI room previews for Customers, and quote in Naira (₦).
@@ -821,7 +821,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                     <GoogleMark />
                     {authBusy === 'business'
                       ? 'Opening Business Portal…'
-                      : 'Continue with Google as noor Business'}
+                      : 'Continue with Google as noor-smart Business'}
                   </button>
                 </div>
               </div>
@@ -838,10 +838,10 @@ export const AccountAndBusinessModal: React.FC = () => {
                   </div>
                   <div>
                     <div className="text-[11px] font-semibold uppercase tracking-wider text-[#3a49c9]">
-                      noor Customer Account
+                      noor-smart Customer Account
                     </div>
                     <h3 className="text-base font-semibold text-[#141a4a]">
-                      {user.displayName || 'noor Customer'}
+                      {user.displayName || 'noor-smart Customer'}
                     </h3>
                     <div className="text-xs text-[#555977]">{user.email}</div>
                   </div>
@@ -870,7 +870,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                     className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dcd8cc] px-4 py-2.5 text-xs font-semibold text-[#141a4a] hover:bg-[#faf8f2]"
                   >
                     <Store className="h-4 w-4" />
-                    Switch to noor Business
+                    Switch to noor-smart Business
                   </button>
                 </div>
               </div>
@@ -1000,16 +1000,16 @@ export const AccountAndBusinessModal: React.FC = () => {
                 </div>
                 <div>
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[#3a49c9]">
-                    noor Business Onboarding
+                    noor-smart Business Onboarding
                   </span>
                   <h2 className="text-xl font-semibold text-[#141a4a]">
-                    {businessProfile ? 'Update Store Profile' : 'Register Your Store on noor'}
+                    {businessProfile ? 'Update Store Profile' : 'Register Your Store on noor-smart'}
                   </h2>
                 </div>
               </div>
 
               <p className="mt-2 text-xs text-[#555977]">
-                Complete this form so customers who capture room scans can select your store from Registered Stores and appear directly on your Home noor cards.
+                Complete this form so customers who capture room scans can select your store from Registered Stores and appear directly on your Home noor-smart cards.
               </p>
 
               <form onSubmit={handleSaveBusinessForm} className="mt-5 space-y-4">
@@ -1200,7 +1200,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                         : 'text-[#555977] hover:text-[#141a4a]'
                     }`}
                   >
-                    noor Cards ({requests.filter((r) => r.status !== 'archived').length})
+                    noor-smart Cards ({requests.filter((r) => r.status !== 'archived').length})
                   </button>
                   <button
                     type="button"
@@ -1265,7 +1265,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                       : 'Waiting for Customer Room Scan Requests'}
                   </h3>
                   <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#555977]">
-                    {businessProfile.businessName} is live inside Registered Stores. Whenever a customer scans their room with the Smart Camera and selects your store, their notification card will appear right here on your noor feed.
+                    {businessProfile.businessName} is live inside Registered Stores. Whenever a customer scans their room with the Smart Camera and selects your store, their notification card will appear right here on your noor-smart feed.
                   </p>
                 </div>
               ) : (
