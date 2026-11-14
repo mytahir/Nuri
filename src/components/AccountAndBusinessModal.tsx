@@ -148,9 +148,41 @@ export const AccountAndBusinessModal: React.FC = () => {
     };
   }, [registeredBusinesses, accountType, requests, customerRequests]);
 
-  // Keep #account-portal-btn in #nav updated with Business/Customer name & working notification badge
+  // Keep #account-portal-btn, #smart-cam-fab, and body.business-mode synced with account type & notification badges
   useEffect(() => {
     const btn = document.getElementById('account-portal-btn');
+    const fab = document.getElementById('smart-cam-fab');
+    const isBusiness = Boolean(user && accountType === 'business');
+
+    document.body.classList.toggle('business-mode', isBusiness);
+    if (isBusiness) {
+      document.body.classList.remove('menu', 'drawer');
+    }
+
+    const activeCount = isBusiness ? unreadNewCount : user ? customerQuoteBadgeCount : 0;
+
+    if (fab) {
+      fab.setAttribute('data-mode', isBusiness ? 'business' : 'client');
+      fab.setAttribute(
+        'aria-label',
+        isBusiness ? 'Open Business Requests & AI Studio' : 'Open smart full-screen camera'
+      );
+      fab.setAttribute(
+        'title',
+        isBusiness ? 'Business Requests & AI Studio' : 'Smart Camera'
+      );
+      const fabBadge = fab.querySelector('.fab-badge') as HTMLElement | null;
+      if (fabBadge) {
+        if (activeCount > 0) {
+          fabBadge.textContent = activeCount > 99 ? '99+' : String(activeCount);
+          fabBadge.style.display = 'inline-flex';
+        } else {
+          fabBadge.textContent = '';
+          fabBadge.style.display = 'none';
+        }
+      }
+    }
+
     if (!btn) return;
     const labelEl = btn.querySelector('.ap-label');
     const badgeEl = btn.querySelector('.ap-badge') as HTMLElement | null;
@@ -165,35 +197,27 @@ export const AccountAndBusinessModal: React.FC = () => {
       return;
     }
 
-    if (accountType === 'business') {
+    if (isBusiness) {
       if (labelEl) {
         labelEl.textContent = businessProfile?.businessName
           ? businessProfile.businessName
           : user.displayName || 'Business';
       }
       btn.setAttribute('data-mode', 'business');
-      if (badgeEl) {
-        if (unreadNewCount > 0) {
-          badgeEl.textContent = String(unreadNewCount);
-          badgeEl.style.display = 'inline-flex';
-        } else {
-          badgeEl.textContent = '';
-          badgeEl.style.display = 'none';
-        }
-      }
     } else {
       const customerName =
         user.displayName || (user.email ? user.email.split('@')[0] : 'Customer');
       if (labelEl) labelEl.textContent = customerName;
       btn.setAttribute('data-mode', 'client');
-      if (badgeEl) {
-        if (customerQuoteBadgeCount > 0) {
-          badgeEl.textContent = String(customerQuoteBadgeCount);
-          badgeEl.style.display = 'inline-flex';
-        } else {
-          badgeEl.textContent = '';
-          badgeEl.style.display = 'none';
-        }
+    }
+
+    if (badgeEl) {
+      if (activeCount > 0) {
+        badgeEl.textContent = activeCount > 99 ? '99+' : String(activeCount);
+        badgeEl.style.display = 'inline-flex';
+      } else {
+        badgeEl.textContent = '';
+        badgeEl.style.display = 'none';
       }
     }
   }, [user, accountType, businessProfile, unreadNewCount, customerQuoteBadgeCount]);
@@ -302,11 +326,14 @@ export const AccountAndBusinessModal: React.FC = () => {
     };
 
     const navBtn = document.getElementById('account-portal-btn');
+    const navBizReqLink = document.getElementById('nav-business-requests');
     if (navBtn) navBtn.addEventListener('click', onNavBtnClick);
+    if (navBizReqLink) navBizReqLink.addEventListener('click', onNavBtnClick);
     window.addEventListener('nuur:open-auth', onCustomOpen);
 
     return () => {
       if (navBtn) navBtn.removeEventListener('click', onNavBtnClick);
+      if (navBizReqLink) navBizReqLink.removeEventListener('click', onNavBtnClick);
       window.removeEventListener('nuur:open-auth', onCustomOpen);
     };
   }, [user, accountType, businessProfile, requests]);
@@ -804,27 +831,27 @@ export const AccountAndBusinessModal: React.FC = () => {
           {/* VIEW 2: CUSTOMER ACCOUNT HOME */}
           {view === 'client-home' && user && (
             <div className="mx-auto max-w-2xl space-y-5">
-              <div className="rounded-3xl border border-[#e3dfd3] bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-[#e3dfd3] bg-white p-5">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#141a4a] text-[#f7d23a]">
-                    <UserCheck className="h-6 w-6" />
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#141a4a] text-[#f7d23a]">
+                    <UserCheck className="h-5 w-5" />
                   </div>
                   <div>
-                    <div className="text-xs font-semibold uppercase tracking-wider text-[#3a49c9]">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#3a49c9]">
                       noor Customer Account
                     </div>
-                    <h3 className="text-lg font-semibold text-[#141a4a]">
+                    <h3 className="text-base font-semibold text-[#141a4a]">
                       {user.displayName || 'noor Customer'}
                     </h3>
                     <div className="text-xs text-[#555977]">{user.email}</div>
                   </div>
                 </div>
 
-                <p className="mt-4 text-xs leading-relaxed text-[#555977]">
+                <p className="mt-3 text-xs leading-relaxed text-[#555977]">
                   Your account is ready. Open the Smart Camera to scan your room, inspect your 2D floor plan, and select any Registered Store to receive AI room previews &amp; quotes in Nigerian Naira (₦).
                 </p>
 
-                <div className="mt-5 flex flex-wrap gap-2.5">
+                <div className="mt-4 flex flex-wrap gap-2.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -832,7 +859,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                       const fab = document.getElementById('smart-cam-fab');
                       if (fab) fab.click();
                     }}
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#141a4a] px-4 py-3 text-xs font-semibold text-white hover:bg-[#232c75]"
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#141a4a] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#232c75]"
                   >
                     <Camera className="h-4 w-4 text-[#f7d23a]" />
                     Open Smart Camera
@@ -840,7 +867,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleGoogleSignInOption('business')}
-                    className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#141a4a] px-4 py-3 text-xs font-semibold text-[#141a4a] hover:bg-[#faf8f2]"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dcd8cc] px-4 py-2.5 text-xs font-semibold text-[#141a4a] hover:bg-[#faf8f2]"
                   >
                     <Store className="h-4 w-4" />
                     Switch to noor Business
@@ -849,8 +876,8 @@ export const AccountAndBusinessModal: React.FC = () => {
               </div>
 
               {/* Customer Sent Store Requests & Incoming Business AI Visualizations + Naira Quotes */}
-              <div className="rounded-3xl border border-[#e3dfd3] bg-white p-6 shadow-sm">
-                <div className="flex items-center justify-between">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between px-1">
                   <h4 className="text-sm font-semibold text-[#141a4a]">
                     Your Store Requests &amp; AI Quotes ({customerRequests.length})
                   </h4>
@@ -860,15 +887,15 @@ export const AccountAndBusinessModal: React.FC = () => {
                 </div>
 
                 {customerRequests.length === 0 ? (
-                  <p className="mt-3 text-xs text-[#555977]">
+                  <p className="rounded-2xl border border-[#e3dfd3] bg-white p-5 text-xs text-[#555977]">
                     No store requests yet. Scan a room with Smart Camera and select a Registered Store to receive an AI-staged visualization and price quote in ₦.
                   </p>
                 ) : (
-                  <div className="mt-4 space-y-4">
+                  <div className="space-y-4">
                     {customerRequests.map((req) => (
                       <div
                         key={req.requestId}
-                        className="rounded-2xl border border-[#dcd8cc] bg-[#faf8f2] p-4"
+                        className="rounded-2xl border border-[#e3dfd3] bg-white p-4 sm:p-5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
@@ -891,7 +918,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                         </div>
 
                         {(req.generatedDesignImageUrl || typeof req.quotedPriceNgn === 'number') && (
-                          <div className="mt-3 space-y-3 rounded-2xl border border-emerald-200 bg-white p-3.5">
+                          <div className="mt-3.5 space-y-3 border-t border-[#eeece5] pt-3.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#141a4a]">
                                 <Sparkles className="h-3.5 w-3.5 text-[#eab32e]" />
@@ -913,12 +940,12 @@ export const AccountAndBusinessModal: React.FC = () => {
                                     dataUrl: req.generatedDesignImageUrl!,
                                   })
                                 }
-                                className="block w-full overflow-hidden rounded-xl border border-[#dcd8cc]"
+                                className="block w-full overflow-hidden rounded-xl"
                               >
                                 <img
                                   src={req.generatedDesignImageUrl}
                                   alt={`AI staged ${req.roomType}`}
-                                  className="max-h-56 w-full object-cover"
+                                  className="max-h-64 w-full object-cover"
                                 />
                               </button>
                             )}
@@ -932,7 +959,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                                   {req.materialPreviews.map((m, idx) => (
                                     <div
                                       key={`${req.requestId}_mat_${idx}`}
-                                      className="overflow-hidden rounded-xl border border-[#e3dfd3] bg-[#faf8f2]"
+                                      className="overflow-hidden rounded-lg bg-[#faf8f2]"
                                     >
                                       <img
                                         src={m.dataUrl}
@@ -949,8 +976,8 @@ export const AccountAndBusinessModal: React.FC = () => {
                             )}
 
                             {req.businessQuoteNotes && (
-                              <div className="rounded-xl bg-[#faf8f2] px-3 py-2 text-xs text-[#141a4a]">
-                                <span className="font-semibold">Store Note: </span>
+                              <div className="text-xs text-[#555977]">
+                                <span className="font-semibold text-[#141a4a]">Store Note: </span>
                                 {req.businessQuoteNotes}
                               </div>
                             )}
@@ -982,7 +1009,7 @@ export const AccountAndBusinessModal: React.FC = () => {
               </div>
 
               <p className="mt-2 text-xs text-[#555977]">
-                Complete this form so customers who capture room scans can select your store from Registered Stores and appear directly on your Home card stack.
+                Complete this form so customers who capture room scans can select your store from Registered Stores and appear directly on your Home noor cards.
               </p>
 
               <form onSubmit={handleSaveBusinessForm} className="mt-5 space-y-4">
@@ -1072,7 +1099,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                   <textarea
                     rows={3}
                     maxLength={600}
-                    placeholder="Custom modular cabinetry, Stack-smart™ cookware packages, living room acoustic installations..."
+                    placeholder="Custom modular cabinetry, noor-smart™ cookware packages, living room acoustic installations..."
                     value={bizDesc}
                     onChange={(e) => setBizDesc(e.target.value)}
                     className="w-full rounded-xl border border-[#dcd8cc] bg-[#faf8f2] px-3.5 py-2.5 text-xs text-[#141a4a] outline-none focus:border-[#141a4a] focus:bg-white"
@@ -1173,7 +1200,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                         : 'text-[#555977] hover:text-[#141a4a]'
                     }`}
                   >
-                    Card Stack ({requests.filter((r) => r.status !== 'archived').length})
+                    noor Cards ({requests.filter((r) => r.status !== 'archived').length})
                   </button>
                   <button
                     type="button"
@@ -1238,7 +1265,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                       : 'Waiting for Customer Room Scan Requests'}
                   </h3>
                   <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#555977]">
-                    {businessProfile.businessName} is live inside Registered Stores. Whenever a customer scans their room with the Smart Camera and selects your store, their notification card will appear right here on your stack.
+                    {businessProfile.businessName} is live inside Registered Stores. Whenever a customer scans their room with the Smart Camera and selects your store, their notification card will appear right here on your noor feed.
                   </p>
                 </div>
               ) : (
@@ -1317,7 +1344,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                             </div>
 
                             {/* Customer Info & Selected Package */}
-                            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#faf8f2] px-4 py-3">
+                            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#eeece5] pt-3">
                               <div>
                                 <div className="text-sm font-semibold text-[#141a4a]">
                                   {normalizeCustomerName(req.clientName)}
@@ -1336,19 +1363,19 @@ export const AccountAndBusinessModal: React.FC = () => {
 
                             {/* Scanned Room Measurements */}
                             <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                              <div className="rounded-xl border border-[#e3dfd3] bg-white p-2.5">
+                              <div className="rounded-xl bg-[#faf8f2] p-2.5">
                                 <div className="text-[10px] text-[#555977]">Length</div>
                                 <div className="mt-0.5 text-sm font-semibold text-[#141a4a]">
                                   {req.lengthM.toFixed(2)} m
                                 </div>
                               </div>
-                              <div className="rounded-xl border border-[#e3dfd3] bg-white p-2.5">
+                              <div className="rounded-xl bg-[#faf8f2] p-2.5">
                                 <div className="text-[10px] text-[#555977]">Width</div>
                                 <div className="mt-0.5 text-sm font-semibold text-[#141a4a]">
                                   {req.widthM.toFixed(2)} m
                                 </div>
                               </div>
-                              <div className="rounded-xl border border-[#e3dfd3] bg-white p-2.5">
+                              <div className="rounded-xl bg-[#faf8f2] p-2.5">
                                 <div className="text-[10px] text-[#555977]">Ceiling</div>
                                 <div className="mt-0.5 text-sm font-semibold text-[#141a4a]">
                                   {req.ceilingHeightM.toFixed(2)} m
@@ -1381,10 +1408,10 @@ export const AccountAndBusinessModal: React.FC = () => {
                                         ev.stopPropagation();
                                         setZoomedPhoto(p);
                                       }}
-                                      className={`group relative overflow-hidden rounded-xl border bg-[#faf8f2] text-left ${
+                                      className={`group relative overflow-hidden rounded-xl bg-[#faf8f2] text-left ${
                                         isFront && idx === selectedRoomPhotoIdx
-                                          ? 'border-2 border-[#141a4a]'
-                                          : 'border-[#dcd8cc]'
+                                          ? 'ring-2 ring-[#141a4a]'
+                                          : ''
                                       }`}
                                     >
                                       <img
@@ -1403,8 +1430,8 @@ export const AccountAndBusinessModal: React.FC = () => {
 
                             {/* Notes */}
                             {req.notes && (
-                              <div className="mt-4 rounded-xl border border-[#e3dfd3] bg-[#faf8f2] px-3.5 py-2.5 text-xs text-[#141a4a]">
-                                <span className="font-semibold">Customer Note: </span>
+                              <div className="mt-3 text-xs text-[#555977]">
+                                <span className="font-semibold text-[#141a4a]">Customer Note: </span>
                                 {req.notes}
                               </div>
                             )}
@@ -1412,7 +1439,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                             {/* AI SPACE STAGING WITH GALLERY ITEMS + NIGERIAN NAIRA QUOTE (FRONT CARD) */}
                             {isFront && (
                               <div
-                                className="mt-4 space-y-3 rounded-2xl border border-[#dcd8cc] bg-[#faf8f2] p-4"
+                                className="mt-4 space-y-3 border-t border-[#eeece5] pt-4"
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1540,7 +1567,7 @@ export const AccountAndBusinessModal: React.FC = () => {
 
                                 {/* Generated AI Preview Result */}
                                 {generatedPreviewUrl && (
-                                  <div className="space-y-2 rounded-xl border border-[#dcd8cc] bg-white p-2.5">
+                                  <div className="space-y-2 pt-1">
                                     <div className="flex items-center justify-between text-[11px] font-semibold text-[#141a4a]">
                                       <span>AI Generated Customer Space Preview</span>
                                       <span className="text-[10px] text-emerald-700">
@@ -1555,7 +1582,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                                           dataUrl: generatedPreviewUrl,
                                         })
                                       }
-                                      className="block w-full overflow-hidden rounded-lg border border-[#e3dfd3]"
+                                      className="block w-full overflow-hidden rounded-xl"
                                     >
                                       <img
                                         src={generatedPreviewUrl}

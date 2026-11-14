@@ -4,12 +4,14 @@
  */
 import { SmartCameraModal } from './components/SmartCameraModal';
 import { AccountAndBusinessModal } from './components/AccountAndBusinessModal';
+import { PWAInstallPrompt } from './components/PWAInstallPrompt';
 
 export default function App() {
   return (
     <>
       <SmartCameraModal />
       <AccountAndBusinessModal />
+      <PWAInstallPrompt />
     </>
   );
 }

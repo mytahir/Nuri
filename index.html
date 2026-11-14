@@ -3,12 +3,25 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>noor — Stack-smart kitchenware</title>
-    <meta name="description" content="noor stack-smart kitchenware landing page with balloon-drop folding grill pan interactive scroll experience.">
-    <meta property="og:title" content="noor — Stack-smart kitchenware">
-    <meta property="og:description" content="noor stack-smart kitchenware landing page with balloon-drop folding grill pan interactive scroll experience.">
+    <title>noor — Kitchenware &amp; Living</title>
+    <meta name="description" content="noor kitchenware and living experience with interactive folding grill pan and smart space scanning.">
+    <meta property="og:title" content="noor — Kitchenware &amp; Living">
+    <meta property="og:description" content="noor kitchenware and living experience with interactive folding grill pan and smart space scanning.">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
+    <meta name="theme-color" content="#141a4a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="noor">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <script>
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__noorDeferredPrompt = e;
+      });
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
@@ -47,6 +60,11 @@
           border: none;
           cursor: pointer;
           text-decoration: none;
+        }
+        sup {
+          font-size: .58em;
+          vertical-align: super;
+          line-height: 0;
         }
       }
 
@@ -162,6 +180,7 @@
       }
       #account-portal-btn {
         position: relative;
+        z-index: 2;
         display: inline-flex;
         align-items: center;
         gap: 7px;
@@ -172,7 +191,8 @@
         font-size: clamp(11px, 0.82vw, 13px);
         font-weight: 500;
         white-space: nowrap;
-        transition: background .2s var(--ease), transform .2s var(--ease);
+        flex-shrink: 0;
+        transition: background .2s var(--ease), transform .2s var(--ease), opacity .25s var(--ease), visibility .25s var(--ease);
       }
       #account-portal-btn:hover {
         background: #232c75;
@@ -200,15 +220,46 @@
         display: none;
         align-items: center;
         justify-content: center;
-        min-width: 19px;
-        height: 19px;
-        padding: 0 5px;
-        border-radius: 999px;
-        background: #f7d23a;
-        color: #141a4a;
-        font-size: 10px;
+        min-width: 20px;
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        border-radius: 50%;
+        background: #ef4444;
+        color: #fff;
+        font-size: 10.5px;
         font-weight: 700;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+        line-height: 1;
+        box-shadow: 0 2px 6px rgba(239, 68, 68, 0.45);
+        flex-shrink: 0;
+      }
+      #nav-business-requests {
+        display: none !important;
+      }
+      body.business-mode #links .shop,
+      body.business-mode #drop {
+        display: none !important;
+      }
+      body.business-mode #nav-business-requests {
+        display: flex !important;
+      }
+      #pwa-nav-install-btn {
+        display: none;
+        align-items: center;
+        gap: 5px;
+        height: 32px;
+        padding: 0 11px;
+        border-radius: 999px;
+        background: #f4f2eb;
+        color: var(--navy);
+        font-size: 11.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background .2s var(--ease), transform .2s var(--ease);
+      }
+      #pwa-nav-install-btn:hover {
+        background: #e9e4d5;
       }
       #search {
         width: 34px;
@@ -229,6 +280,7 @@
         height: 18px;
         pointer-events: none;
       }
+      body.search #account-portal-btn,
       body.search #links,
       body.search #nav .nav-right,
       body.search #search {
@@ -1099,6 +1151,37 @@
         justify-content: center;
         color: #fff;
       }
+      #smart-cam-fab .fab-icon-business {
+        display: none;
+        color: #f7d23a;
+      }
+      #smart-cam-fab[data-mode="business"] .fab-icon-camera {
+        display: none;
+      }
+      #smart-cam-fab[data-mode="business"] .fab-icon-business {
+        display: block;
+      }
+      #smart-cam-fab .fab-badge {
+        position: absolute;
+        top: -6px;
+        right: -4px;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        min-width: 22px;
+        width: 22px;
+        height: 22px;
+        padding: 0 4px;
+        border-radius: 50%;
+        background: #ef4444;
+        color: #fff;
+        border: 2px solid #fff;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+        pointer-events: none;
+      }
       body.cam-open #smart-cam-fab {
         opacity: 0;
         pointer-events: none;
@@ -1652,6 +1735,16 @@
 
     <!-- 1. Fixed navigation bar -->
     <nav id="nav">
+      <button type="button" id="account-portal-btn" aria-label="Profile and notifications">
+        <span class="ap-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+        </span>
+        <span class="ap-label">Sign In</span>
+        <span class="ap-badge" aria-label="Notifications"></span>
+      </button>
       <div id="links">
         <a href="#kitchen" class="shop">
           Shop
@@ -1659,6 +1752,7 @@
             <polyline points="1.5,3.5 5,7 8.5,3.5"/>
           </svg>
         </a>
+        <a href="#business-requests" id="nav-business-requests">Requests</a>
         <a href="#hero">noor</a>
         <a href="#kitchen">noor PRO</a>
         <a href="#furniture-hero">Living</a>
@@ -1666,15 +1760,13 @@
         <a href="#footer">Journal</a>
       </div>
       <div class="nav-right">
-        <button type="button" id="account-portal-btn" aria-label="Profile and notifications">
-          <span class="ap-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-              <circle cx="12" cy="7" r="4"/>
-            </svg>
-          </span>
-          <span class="ap-label">Sign In</span>
-          <span class="ap-badge" aria-label="Notifications"></span>
+        <button type="button" id="pwa-nav-install-btn" aria-label="Install noor app" title="Install Web App">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Install</span>
         </button>
         <button type="button" id="search" aria-label="Search">
           <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -1712,7 +1804,7 @@
           <polygon points="11,20 18,24 18,32 11,28"/>
           <polygon points="25,20 18,24 18,32 25,28"/>
         </svg>
-        <span>Stack-smart™</span>
+        <span>noor-smart<sup>™</sup></span>
       </a>
       <a href="#kitchen" class="drop-item">
         <svg class="drop-icon" viewBox="0 0 36 36">
@@ -1759,16 +1851,16 @@
     <!-- 3. Hero row -->
     <section id="hero">
       <div id="sky">
-        <div class="tag">Stack-smart<sup>™</sup><br>kitchenware</div>
+        <div class="tag">noor-smart<sup>™</sup><br>kitchenware</div>
         <div id="balloons"></div>
         <canvas class="grill" id="gS"></canvas>
         <img src="/assets/aistudio/file_00000000f4048243ba9bda2ad82b443b_30238ddb.png" alt="noor" class="word-logo">
       </div>
       <aside id="card">
         <span class="new">NEW</span>
-        <p>Say hello to simplicity.<br>Introducing Stack-smart<sup>™</sup><br>kitchenware.</p>
+        <p>Say hello to simplicity.<br>Introducing noor-smart<sup>™</sup><br>kitchenware.</p>
         <video id="pots" muted loop playsinline autoplay crossorigin="anonymous"></video>
-        <a href="#kitchen" class="shop">Shop Stack-smart™</a>
+        <a href="#kitchen" class="shop">Shop noor-smart<sup>™</sup></a>
       </aside>
     </section>
 
@@ -1777,11 +1869,11 @@
       <canvas class="grill" id="gK"></canvas>
       <div id="ktext">
         <h2>Cooks for your family. Fits your space.</h2>
-        <p>A stack-smart kitchenware system designed<br>to save up to 50% more cupboard space.</p>
+        <p>A noor-smart<sup>™</sup> kitchenware system designed<br>to save up to 50% more cupboard space.</p>
       </div>
     </section>
 
-    <!-- 4b. Furniture Hero row (Stack-smart Living — sella) -->
+    <!-- 4b. Furniture Hero row (noor Living — sella) -->
     <section id="furniture-hero">
       <div id="f-room">
         <img id="f-room-dim" class="room-photo" alt="Scandinavian architectural living room at dusk with unlit crystal wall sconce and cushions" referrerPolicy="no-referrer">
@@ -1789,7 +1881,7 @@
         <div class="room-dusk"></div>
         <div class="cushion-bounce" aria-hidden="true"></div>
         <button type="button" class="sconce-hotspot" id="sconce-btn-1" aria-label="Toggle living room crystal wall light"></button>
-        <div class="tag">Stack-smart<sup>™</sup><br>living</div>
+        <div class="tag">noor-smart<sup>™</sup><br>living</div>
         <div class="word">sella</div>
         <div class="light-bar light-bar--vertical" aria-label="Crystal sconce brightness control">
           <button type="button" class="light-toggle" id="light-toggle-1" title="Crystal Sconce" aria-label="Toggle crystal sconce">
@@ -1803,7 +1895,7 @@
       </div>
       <aside id="f-card">
         <span class="new">NEW</span>
-        <p>Sit light. Live open.<br>Introducing Stack-smart<sup>™</sup><br>modular cushions.</p>
+        <p>Sit light. Live open.<br>Introducing noor-smart<sup>™</sup><br>modular cushions.</p>
         <div class="cushion-stage" id="cushion-stage" title="Click to preview cushion finish & restack">
           <div class="cushion-stack-layers" id="cushion-stack-layers">
             <div class="cushion-floor-shadow" id="cushion-floor-shadow"></div>
@@ -1821,28 +1913,28 @@
             <button type="button" class="f-swatch" data-color="linen" style="background:#e9e7df" aria-label="Warm Linen cushion"></button>
           </div>
         </div>
-        <button type="button" class="shop" id="f-shop-btn">Shop Stack-smart™ Living</button>
+        <button type="button" class="shop" id="f-shop-btn">Shop noor-smart<sup>™</sup> Living</button>
       </aside>
     </section>
 
     <!-- Quick-Shop Configurator Drawer -->
     <div id="shop-backdrop"></div>
-    <aside id="shop-drawer" role="dialog" aria-label="Shop Stack-smart Living">
+    <aside id="shop-drawer" role="dialog" aria-label="Shop noor Living">
       <div class="sd-head">
-        <span class="sd-brand" id="sd-brand">sella · Stack-smart™ Living</span>
+        <span class="sd-brand" id="sd-brand">sella · noor-smart<sup>™</sup> Living</span>
         <button type="button" class="sd-close" id="sd-close" aria-label="Close quick shop">✕</button>
       </div>
       <div class="sd-media">
-        <img id="sd-img" alt="sella Stack-smart Modular Cushion Trio" referrerPolicy="no-referrer">
+        <img id="sd-img" alt="sella noor Modular Cushion Trio" referrerPolicy="no-referrer">
       </div>
       <div>
         <h3 class="sd-title" id="sd-title">sella Modular Cushion Set</h3>
         <div class="sd-price-row">
           <span class="sd-price" id="sd-price">₦360,000</span>
-          <span class="sd-spec" id="sd-spec">3-piece stackable wool & bouclé</span>
+          <span class="sd-spec" id="sd-spec">3-piece modular wool &amp; bouclé</span>
         </div>
       </div>
-      <p class="sd-desc" id="sd-desc">Architectural high-resilience cushions tailored in removable Belgian wool-bouclé and organic linen. Designed to stack cleanly or pair across daybeds and sofas.</p>
+      <p class="sd-desc" id="sd-desc">Architectural high-resilience cushions tailored in removable Belgian wool-bouclé and organic linen. Designed to layer cleanly or pair across daybeds and sofas.</p>
       <div id="sd-color-section">
         <div class="sd-section-label">Cushion Finish</div>
         <div class="sd-colors" id="sd-colors">
@@ -1870,15 +1962,15 @@
           <a href="#hero" class="f-logo" aria-label="noor home">
             <img src="/assets/aistudio/file_00000000f4048243ba9bda2ad82b443b_30238ddb.png" alt="noor" class="f-logo-img">
           </a>
-          <p class="f-tagline">Thoughtfully engineered stack-smart cookware designed to declutter your kitchen and elevate every meal.</p>
+          <p class="f-tagline">Thoughtfully engineered noor cookware designed to declutter your kitchen and elevate every meal.</p>
           <div class="f-pill">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            <span>Stack-smart™ Lifetime Warranty</span>
+            <span>noor-smart<sup>™</sup> Lifetime Warranty</span>
           </div>
         </div>
         <div class="f-newsletter">
           <h3>Join the table</h3>
-          <p>Receive seasonal recipes, cookware care tips, and 10% off your first Stack-smart™ set.</p>
+          <p>Receive seasonal recipes, cookware care tips, and 10% off your first noor-smart<sup>™</sup> set.</p>
           <form class="f-form" id="newsletter-form">
             <input type="email" class="f-input" placeholder="Enter your email" required aria-label="Email address">
             <button type="submit" class="f-submit">Subscribe</button>
@@ -1973,14 +2065,21 @@
       </div>
     </footer>
 
-    <!-- Floating Animated-Color Oval Smart Camera Button (bottom-right) -->
+    <!-- Floating Animated-Color Oval Smart Camera / Business Requests Button (bottom-right) -->
     <button type="button" id="smart-cam-fab" aria-label="Open smart full-screen camera" title="Smart Camera">
       <span class="cam-fab-core">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="fab-icon-camera" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
           <circle cx="12" cy="13" r="3.4"/>
         </svg>
+        <svg class="fab-icon-business" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 9l1-5h16l1 5"/>
+          <path d="M4 9v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/>
+          <path d="M9 21v-6h6v6"/>
+          <path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/>
+        </svg>
       </span>
+      <span class="fab-badge" aria-label="Notifications"></span>
     </button>
 
     <!-- React AI Smart Camera & Space Measurement Engine Root -->
@@ -2357,9 +2456,9 @@
             icon: '<rect x="5" y="10" width="26" height="19" rx="2"/><path d="M13 10 V7 C13 5.5 14 5 15 5 H21 C22 5 23 5.5 23 7 V10"/><path d="M5 17 H31"/><path d="M16 17 V20 H20 V17"/>'
           },
           {
-            title: 'Stack-smart™ System',
+            title: 'noor-smart™ System',
             sub: 'Save up to 50% cupboard space',
-            keywords: 'stack smart nesting cubes storage space saving',
+            keywords: 'noor smart nesting cubes storage space saving',
             href: '#kitchen',
             icon: '<polygon points="18,4 25,8 25,16 18,20 11,16 11,8"/><path d="M11 8 L18 12 L25 8 M18 12 L18 20"/><polygon points="11,20 18,24 18,32 11,28"/><polygon points="25,20 18,24 18,32 25,28"/>'
           },

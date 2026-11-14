@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   Camera,
-  Check,
   CheckCircle2,
   Eye,
   FolderOpen,
   Grid3X3,
   Pause,
   Play,
+  Plus,
   RefreshCw,
   RotateCcw,
   Ruler,
@@ -36,7 +36,6 @@ import {
   buildManualFallbackMeasurements,
   buildMeasurementsFromAnalysis,
   captureCompressedPhotoFromVideo,
-  computeScanProgressPercent,
   detectDeviceDepthCapabilities,
   formatDimension,
   processUploadedPhotoFile,
@@ -53,6 +52,7 @@ import {
   subscribeAuthState,
   verifyFirestoreConnection,
 } from '../services/firebaseService';
+import { formatSpaceProductLine } from '../constants/spaceCategories';
 import { SpaceMeasurementReport } from './SpaceMeasurementReport';
 import { ScanResultsPage } from './ScanResultsPage';
 import { SavedScansPanel } from './SavedScansModal';
@@ -96,13 +96,23 @@ export const SmartCameraModal: React.FC = () => {
   const [liveBlurStatus, setLiveBlurStatus] = useState<'sharp' | 'blurry'>('sharp');
   const [captureWarning, setCaptureWarning] = useState<string | null>(null);
 
-  // Interactive Live Camera Ruler State (normalized 0..1 across viewport)
-  const [measurePtA, setMeasurePtA] = useState<Point2D>({ x: 0.25, y: 0.52 });
-  const [measurePtB, setMeasurePtB] = useState<Point2D>({ x: 0.75, y: 0.52 });
-  const [placingNextPoint, setPlacingNextPoint] = useState<'A' | 'B'>('A');
+  // Interactive Live Camera Multi-Line Ruler State (normalized 0..1 across viewport)
+  interface MeasureLine {
+    id: string;
+    a: Point2D;
+    b: Point2D;
+  }
+  const [measureLines, setMeasureLines] = useState<MeasureLine[]>([
+    { id: 'mline_1', a: { x: 0.25, y: 0.52 }, b: { x: 0.75, y: 0.52 } },
+  ]);
+  const [activeLineId, setActiveLineId] = useState<string>('mline_1');
+  const [deleteTargetLineId, setDeleteTargetLineId] = useState<string | null>(null);
+  const [pendingStartPt, setPendingStartPt] = useState<Point2D | null>(null);
+  const [placingNextPoint, setPlacingNextPoint] = useState<'A' | 'B'>('B');
   const [metersPerScreenWidth, setMetersPerScreenWidth] = useState<number>(3.2);
   const [calInputM, setCalInputM] = useState<string>('0.90');
   const [savedLiveToast, setSavedLiveToast] = useState<string | null>(null);
+  const dragEndpointRef = useRef<Array<{ lineId: string; end: 'a' | 'b' }> | null>(null);
 
   // Guided Multi-Angle Captures
   const [activeAreaIdx, setActiveAreaIdx] = useState(0);
@@ -113,6 +123,7 @@ export const SmartCameraModal: React.FC = () => {
   // Active Scan Record State
   const [activeScanId, setActiveScanId] = useState<string>(() => `scan_${Date.now()}`);
   const [roomType, setRoomType] = useState<RoomType>('Living room');
+  const [selectedSpaceOption, setSelectedSpaceOption] = useState<string | null>(null);
   const [unit, setUnit] = useState<UnitSystem>('m');
   const [measurements, setMeasurements] = useState<RoomMeasurements>(
     () => buildManualFallbackMeasurements('Living room').measurements
@@ -130,27 +141,94 @@ export const SmartCameraModal: React.FC = () => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Pinch-to-Zoom & Pan State for Smart Camera <video> Preview
+  const [zoomLevel, setZoomLevel] = useState<number>(1);
+  const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const lastGestureAtRef = useRef<number>(0);
+  const pinchStateRef = useRef<{
+    isPinching: boolean;
+    startDistance: number;
+    startZoom: number;
+    startPanX: number;
+    startPanY: number;
+    startMidOffsetX: number;
+    startMidOffsetY: number;
+    isPanning: boolean;
+    panStartClientX: number;
+    panStartClientY: number;
+    didMoveGesture: boolean;
+  }>({
+    isPinching: false,
+    startDistance: 0,
+    startZoom: 1,
+    startPanX: 0,
+    startPanY: 0,
+    startMidOffsetX: 0,
+    startMidOffsetY: 0,
+    isPanning: false,
+    panStartClientX: 0,
+    panStartClientY: 0,
+    didMoveGesture: false,
+  });
+
+  const clampPanOffset = useCallback((x: number, y: number, zoom: number) => {
+    if (zoom <= 1.01) return { x: 0, y: 0 };
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) {
+      return { x: 0, y: 0 };
+    }
+    const maxPanX = ((zoom - 1) * rect.width) / 2;
+    const maxPanY = ((zoom - 1) * rect.height) / 2;
+    return {
+      x: Math.min(maxPanX, Math.max(-maxPanX, x)),
+      y: Math.min(maxPanY, Math.max(-maxPanY, y)),
+    };
+  }, []);
+
+  const resetPreviewZoom = useCallback(() => {
+    setZoomLevel(1);
+    setPanOffset({ x: 0, y: 0 });
+    pinchStateRef.current.isPinching = false;
+    pinchStateRef.current.isPanning = false;
+  }, []);
+
   const currentArea = SCAN_AREA_GUIDANCE[activeAreaIdx] || SCAN_AREA_GUIDANCE[0];
   const capturedAreaIds = Array.from(new Set(photos.map((p) => p.areaId))) as ScanAreaId[];
-  const progressPercent = computeScanProgressPercent(capturedAreaIds);
 
-  // Compute live span in metres from the two ruler points
-  const dx = measurePtB.x - measurePtA.x;
-  const dy = measurePtB.y - measurePtA.y;
+  // Compute live span in metres for any measurement line and the active line
   const aspectRatio =
     typeof window !== 'undefined' && window.innerHeight > 0
       ? window.innerWidth / window.innerHeight
       : 1.5;
-  const normDist = Math.sqrt(dx * dx + (dy / aspectRatio) * (dy / aspectRatio));
   const hardwareDepthSpan =
     typeof window !== 'undefined' &&
     window.NuurAndroidBridge &&
     typeof window.NuurAndroidBridge.getLastDepthSpanMeters === 'function'
       ? window.NuurAndroidBridge.getLastDepthSpanMeters()
       : null;
-  const liveSpanMeters = roundM(
-    hardwareDepthSpan && hardwareDepthSpan > 0 ? hardwareDepthSpan : normDist * metersPerScreenWidth
+
+  const computeLineMetrics = useCallback(
+    (a: Point2D, b: Point2D, totalLines: number) => {
+      const ldx = b.x - a.x;
+      const ldy = b.y - a.y;
+      const dist = Math.sqrt(ldx * ldx + (ldy / aspectRatio) * (ldy / aspectRatio));
+      const meters = roundM(
+        hardwareDepthSpan && hardwareDepthSpan > 0 && totalLines === 1
+          ? hardwareDepthSpan
+          : dist * metersPerScreenWidth
+      );
+      return { normDist: dist, meters };
+    },
+    [aspectRatio, hardwareDepthSpan, metersPerScreenWidth]
   );
+
+  const activeMeasureLine =
+    measureLines.find((l) => l.id === activeLineId) || measureLines[0] || null;
+  const activeLineMetrics = activeMeasureLine
+    ? computeLineMetrics(activeMeasureLine.a, activeMeasureLine.b, measureLines.length)
+    : { normDist: 0, meters: 0 };
+  const normDist = activeLineMetrics.normDist;
+  const liveSpanMeters = activeLineMetrics.meters;
 
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {
@@ -228,6 +306,13 @@ export const SmartCameraModal: React.FC = () => {
     });
 
     const handleOpenEvent = async () => {
+      const fabEl = document.getElementById('smart-cam-fab');
+      if (fabEl?.getAttribute('data-mode') === 'business') {
+        window.dispatchEvent(
+          new CustomEvent('nuur:open-auth', { detail: { preferredView: 'business-home' } })
+        );
+        return;
+      }
       setIsOpen(true);
       setStage('camera');
       document.body.classList.remove('menu', 'search', 'drawer');
@@ -296,6 +381,7 @@ export const SmartCameraModal: React.FC = () => {
 
   const handleCloseModal = () => {
     stopCameraStream();
+    resetPreviewZoom();
     setShowPrivacyConfirm(false);
     setIsOpen(false);
     document.body.classList.remove('cam-open');
@@ -335,20 +421,258 @@ export const SmartCameraModal: React.FC = () => {
     setSavedScans([]);
   };
 
+  // --- TouchEvent Pinch-to-Zoom & Pan Handlers on the <video> preview element ---
+  const handleVideoTouchStart = (e: React.TouchEvent<HTMLVideoElement>) => {
+    if (permission !== 'granted') return;
+
+    if (e.touches.length === 2) {
+      const t1 = e.touches[0];
+      const t2 = e.touches[1];
+      const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const rect = viewportRef.current?.getBoundingClientRect();
+      const midX = (t1.clientX + t2.clientX) / 2;
+      const midY = (t1.clientY + t2.clientY) / 2;
+      const midOffsetX = rect ? midX - (rect.left + rect.width / 2) : 0;
+      const midOffsetY = rect ? midY - (rect.top + rect.height / 2) : 0;
+
+      pinchStateRef.current = {
+        ...pinchStateRef.current,
+        isPinching: true,
+        isPanning: false,
+        startDistance: Math.max(10, dist),
+        startZoom: zoomLevel,
+        startPanX: panOffset.x,
+        startPanY: panOffset.y,
+        startMidOffsetX: midOffsetX,
+        startMidOffsetY: midOffsetY,
+        didMoveGesture: true,
+      };
+      lastGestureAtRef.current = Date.now();
+    } else if (e.touches.length === 1 && zoomLevel > 1.02) {
+      const t = e.touches[0];
+      pinchStateRef.current = {
+        ...pinchStateRef.current,
+        isPinching: false,
+        isPanning: true,
+        panStartClientX: t.clientX,
+        panStartClientY: t.clientY,
+        startPanX: panOffset.x,
+        startPanY: panOffset.y,
+        didMoveGesture: false,
+      };
+    }
+  };
+
+  const handleVideoTouchMove = (e: React.TouchEvent<HTMLVideoElement>) => {
+    if (permission !== 'granted') return;
+
+    if (e.touches.length === 2 && pinchStateRef.current.isPinching) {
+      const t1 = e.touches[0];
+      const t2 = e.touches[1];
+      const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const ratio = dist / Math.max(10, pinchStateRef.current.startDistance);
+      const rawNextZoom = pinchStateRef.current.startZoom * ratio;
+      const nextZoom =
+        rawNextZoom <= 1.02
+          ? 1
+          : Math.min(4, Math.max(1, Math.round(rawNextZoom * 100) / 100));
+
+      const zoomRatio = nextZoom / Math.max(1, pinchStateRef.current.startZoom);
+      const targetPanX =
+        pinchStateRef.current.startPanX * zoomRatio +
+        pinchStateRef.current.startMidOffsetX * (1 - zoomRatio);
+      const targetPanY =
+        pinchStateRef.current.startPanY * zoomRatio +
+        pinchStateRef.current.startMidOffsetY * (1 - zoomRatio);
+
+      setZoomLevel(nextZoom);
+      setPanOffset(clampPanOffset(targetPanX, targetPanY, nextZoom));
+      pinchStateRef.current.didMoveGesture = true;
+      lastGestureAtRef.current = Date.now();
+    } else if (
+      e.touches.length === 1 &&
+      pinchStateRef.current.isPanning &&
+      zoomLevel > 1.02
+    ) {
+      const t = e.touches[0];
+      const dxPan = t.clientX - pinchStateRef.current.panStartClientX;
+      const dyPan = t.clientY - pinchStateRef.current.panStartClientY;
+      if (Math.hypot(dxPan, dyPan) > 4) {
+        pinchStateRef.current.didMoveGesture = true;
+        lastGestureAtRef.current = Date.now();
+      }
+      setPanOffset(
+        clampPanOffset(
+          pinchStateRef.current.startPanX + dxPan,
+          pinchStateRef.current.startPanY + dyPan,
+          zoomLevel
+        )
+      );
+    }
+  };
+
+  const handleVideoTouchEnd = (e: React.TouchEvent<HTMLVideoElement>) => {
+    if (e.touches.length < 2) {
+      pinchStateRef.current.isPinching = false;
+    }
+    if (e.touches.length === 0) {
+      if (pinchStateRef.current.didMoveGesture) {
+        lastGestureAtRef.current = Date.now();
+      }
+      pinchStateRef.current.isPanning = false;
+      pinchStateRef.current.didMoveGesture = false;
+    } else if (e.touches.length === 1 && zoomLevel > 1.02) {
+      const t = e.touches[0];
+      pinchStateRef.current.isPanning = true;
+      pinchStateRef.current.panStartClientX = t.clientX;
+      pinchStateRef.current.panStartClientY = t.clientY;
+      pinchStateRef.current.startPanX = panOffset.x;
+      pinchStateRef.current.startPanY = panOffset.y;
+    }
+  };
+
+  // --- Endpoint Dragging for Measurement Corners (moves shared corners together) ---
+  const startDragEndpoint = (lineId: string, end: 'a' | 'b', originPt: Point2D) => {
+    const linked: Array<{ lineId: string; end: 'a' | 'b' }> = [];
+    measureLines.forEach((l) => {
+      if (Math.hypot(l.a.x - originPt.x, l.a.y - originPt.y) < 0.015) {
+        linked.push({ lineId: l.id, end: 'a' });
+      }
+      if (Math.hypot(l.b.x - originPt.x, l.b.y - originPt.y) < 0.015) {
+        linked.push({ lineId: l.id, end: 'b' });
+      }
+    });
+    if (linked.length === 0) {
+      linked.push({ lineId, end });
+    }
+    dragEndpointRef.current = linked;
+    setActiveLineId(lineId);
+    setDeleteTargetLineId(null);
+  };
+
+  useEffect(() => {
+    const onPointerMove = (ev: PointerEvent) => {
+      const targets = dragEndpointRef.current;
+      if (!targets || targets.length === 0) return;
+      const rect = viewportRef.current?.getBoundingClientRect();
+      if (!rect || rect.width === 0 || rect.height === 0) return;
+
+      const nx = Math.min(0.95, Math.max(0.05, (ev.clientX - rect.left) / rect.width));
+      const ny = Math.min(0.84, Math.max(0.12, (ev.clientY - rect.top) / rect.height));
+
+      setMeasureLines((prev) =>
+        prev.map((line) => {
+          const moveA = targets.some((t) => t.lineId === line.id && t.end === 'a');
+          const moveB = targets.some((t) => t.lineId === line.id && t.end === 'b');
+          if (!moveA && !moveB) return line;
+          return {
+            ...line,
+            a: moveA ? { x: nx, y: ny } : line.a,
+            b: moveB ? { x: nx, y: ny } : line.b,
+          };
+        })
+      );
+      lastGestureAtRef.current = Date.now();
+    };
+
+    const onPointerUp = () => {
+      if (dragEndpointRef.current) {
+        dragEndpointRef.current = null;
+        lastGestureAtRef.current = Date.now();
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, []);
+
+  // --- Add Additional Corner Measurement from Edge (+) ---
+  const handleAddMeasurementFromEdge = (anchorPt: Point2D, oppositePt: Point2D) => {
+    const vx = anchorPt.x - oppositePt.x;
+    const vy = anchorPt.y - oppositePt.y;
+    const len = Math.hypot(vx, vy) || 0.3;
+    const perpX = -vy / len;
+    const perpY = vx / len;
+
+    const cand1X = anchorPt.x + perpX * 0.24;
+    const cand1Y = anchorPt.y + perpY * 0.22;
+    const cand2X = anchorPt.x - perpX * 0.24;
+    const cand2Y = anchorPt.y - perpY * 0.22;
+
+    const d1 = Math.hypot(cand1X - 0.5, cand1Y - 0.48);
+    const d2 = Math.hypot(cand2X - 0.5, cand2Y - 0.48);
+    const useFirst = d1 <= d2;
+
+    const nextB: Point2D = {
+      x: Math.min(0.92, Math.max(0.08, useFirst ? cand1X : cand2X)),
+      y: Math.min(0.80, Math.max(0.15, useFirst ? cand1Y : cand2Y)),
+    };
+
+    const newId = `mline_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setMeasureLines((prev) => [...prev, { id: newId, a: { ...anchorPt }, b: nextB }]);
+    setActiveLineId(newId);
+    setPlacingNextPoint('B');
+    setDeleteTargetLineId(null);
+    setPendingStartPt(null);
+  };
+
+  // --- Delete Specific Dashed Line (first, last, or any) ---
+  const handleDeleteMeasurementLine = (lineId: string) => {
+    setMeasureLines((prev) => {
+      const remaining = prev.filter((l) => l.id !== lineId);
+      if (activeLineId === lineId) {
+        setActiveLineId(remaining[remaining.length - 1]?.id || '');
+      }
+      return remaining;
+    });
+    setDeleteTargetLineId(null);
+  };
+
   // --- Interactive Live Camera Tap-to-Measure Handlers ---
   const handleViewportTapForMeasure = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (Date.now() - lastGestureAtRef.current < 280) return;
     if (overlayMode !== 'measurement' || permission !== 'granted') return;
+
+    if (deleteTargetLineId) {
+      setDeleteTargetLineId(null);
+      return;
+    }
+
     const rect = viewportRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return;
 
     const nx = Math.min(0.95, Math.max(0.05, (e.clientX - rect.left) / rect.width));
-    const ny = Math.min(0.85, Math.max(0.12, (e.clientY - rect.top) / rect.height));
+    const ny = Math.min(0.84, Math.max(0.12, (e.clientY - rect.top) / rect.height));
 
+    if (measureLines.length === 0) {
+      if (!pendingStartPt) {
+        setPendingStartPt({ x: nx, y: ny });
+      } else {
+        const newId = `mline_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        setMeasureLines([{ id: newId, a: pendingStartPt, b: { x: nx, y: ny } }]);
+        setActiveLineId(newId);
+        setPendingStartPt(null);
+        setPlacingNextPoint('B');
+      }
+      return;
+    }
+
+    const targetId = activeMeasureLine?.id || measureLines[0].id;
     if (placingNextPoint === 'A') {
-      setMeasurePtA({ x: nx, y: ny });
+      setMeasureLines((prev) =>
+        prev.map((l) => (l.id === targetId ? { ...l, a: { x: nx, y: ny } } : l))
+      );
       setPlacingNextPoint('B');
     } else {
-      setMeasurePtB({ x: nx, y: ny });
+      setMeasureLines((prev) =>
+        prev.map((l) => (l.id === targetId ? { ...l, b: { x: nx, y: ny } } : l))
+      );
       setPlacingNextPoint('A');
     }
   };
@@ -426,6 +750,7 @@ export const SmartCameraModal: React.FC = () => {
 
   const handleSwitchCamera = () => {
     const nextFacing = facingMode === 'environment' ? 'user' : 'environment';
+    resetPreviewZoom();
     setFacingMode(nextFacing);
     startCameraStream(nextFacing);
   };
@@ -447,7 +772,20 @@ export const SmartCameraModal: React.FC = () => {
     if (scanRunState === 'ready') {
       setScanRunState('scanning');
     }
-    const captured = captureCompressedPhotoFromVideo(video, currentArea);
+    const rect = viewportRef.current?.getBoundingClientRect();
+    const captured = captureCompressedPhotoFromVideo(
+      video,
+      currentArea,
+      rect && zoomLevel > 1.01
+        ? {
+            zoom: zoomLevel,
+            panX: panOffset.x,
+            panY: panOffset.y,
+            viewportWidth: rect.width,
+            viewportHeight: rect.height,
+          }
+        : undefined
+    );
     if (!captured) return;
 
     setPhotos((prev) => [...prev, captured]);
@@ -467,6 +805,7 @@ export const SmartCameraModal: React.FC = () => {
   };
 
   const handleRetakeScan = () => {
+    resetPreviewZoom();
     setPhotos([]);
     setActiveAreaIdx(0);
     setScanRunState('scanning');
@@ -475,6 +814,7 @@ export const SmartCameraModal: React.FC = () => {
     setCalibration(null);
     setDetectedFeatures([]);
     setObstructions([]);
+    setSelectedSpaceOption(null);
     setConfirmationStatus('pending');
     setVendorShareConsent(false);
     setQuotationSubmittedId(null);
@@ -516,8 +856,10 @@ export const SmartCameraModal: React.FC = () => {
         ...f,
         confirmedByCustomer: f.confident,
       }));
+      const defaultOpt = formatSpaceProductLine(analysis.roomType);
 
       setRoomType(analysis.roomType);
+      setSelectedSpaceOption(defaultOpt);
       setMeasurements(nextMeasurements);
       setDetectedFeatures(nextFeatures);
       setObstructions(analysis.obstructions || []);
@@ -533,7 +875,8 @@ export const SmartCameraModal: React.FC = () => {
           nextFeatures,
           analysis.obstructions || [],
           'pending',
-          vendorShareConsent
+          vendorShareConsent,
+          defaultOpt
         );
       }
     } catch (err) {
@@ -570,7 +913,8 @@ export const SmartCameraModal: React.FC = () => {
     overrideFeats = detectedFeatures,
     overrideObs = obstructions,
     overrideConfStatus = confirmationStatus,
-    overrideConsent = vendorShareConsent
+    overrideConsent = vendorShareConsent,
+    overrideSpaceOption = selectedSpaceOption
   ): SpaceScanRecord => ({
     scanId: activeScanId,
     customerId: user?.uid || 'guest',
@@ -578,7 +922,7 @@ export const SmartCameraModal: React.FC = () => {
     confirmationStatus: overrideConfStatus,
     vendorShareConsent: overrideConsent,
     quotationRequestedAt: null,
-    selectedSpaceOption: null,
+    selectedSpaceOption: overrideSpaceOption ? overrideSpaceOption.slice(0, 120) : null,
     preferredUnit: unit,
     measurements: overrideMeas,
     calibration: overrideCal,
@@ -598,11 +942,12 @@ export const SmartCameraModal: React.FC = () => {
     feats = detectedFeatures,
     obs = obstructions,
     confStatus = confirmationStatus,
-    consent = vendorShareConsent
+    consent = vendorShareConsent,
+    spaceOption = selectedSpaceOption
   ) => {
     setIsSavingCloud(true);
     try {
-      const record = buildScanRecord(rt, meas, cal, feats, obs, confStatus, consent);
+      const record = buildScanRecord(rt, meas, cal, feats, obs, confStatus, consent, spaceOption);
       await saveCustomerScan(targetUser, record, photos);
       await refreshSavedScans(targetUser);
     } catch (err) {
@@ -623,7 +968,8 @@ export const SmartCameraModal: React.FC = () => {
         detectedFeatures,
         obstructions,
         'confirmed',
-        vendorShareConsent
+        vendorShareConsent,
+        selectedSpaceOption
       );
     }
     setStage('results');
@@ -640,6 +986,7 @@ export const SmartCameraModal: React.FC = () => {
   const handleOpenSavedScan = async (record: SpaceScanRecord) => {
     setActiveScanId(record.scanId);
     setRoomType(record.roomType);
+    setSelectedSpaceOption(record.selectedSpaceOption || null);
     setUnit(record.preferredUnit || 'm');
     setMeasurements(record.measurements);
     setCalibration(record.calibration || null);
@@ -664,6 +1011,8 @@ export const SmartCameraModal: React.FC = () => {
     if (!user) return;
     setIsSavingCloud(true);
     try {
+      const boundedOption = productLine.slice(0, 120);
+      setSelectedSpaceOption(boundedOption);
       const record = buildScanRecord(
         roomType,
         measurements,
@@ -671,14 +1020,15 @@ export const SmartCameraModal: React.FC = () => {
         detectedFeatures,
         obstructions,
         'confirmed',
-        consentChecked
+        consentChecked,
+        boundedOption
       );
       setVendorShareConsent(consentChecked);
       await saveCustomerScan(user, record, photos);
       const reqId = await submitQuotationRequest({
         user,
         scan: record,
-        selectedProductLine: productLine,
+        selectedProductLine: boundedOption,
         notes,
         selectedBusiness,
         photos,
@@ -707,13 +1057,22 @@ export const SmartCameraModal: React.FC = () => {
           onClick={handleViewportTapForMeasure}
           className="relative h-full w-full overflow-hidden bg-black"
         >
-          {/* Full-bleed Live Camera Vision */}
+          {/* Full-bleed Live Camera Vision (with Pinch-to-Zoom TouchEvent handlers) */}
           <video
             ref={videoRef}
             autoPlay
             playsInline
             muted
-            className="absolute inset-0 h-full w-full object-cover"
+            onTouchStart={handleVideoTouchStart}
+            onTouchMove={handleVideoTouchMove}
+            onTouchEnd={handleVideoTouchEnd}
+            onTouchCancel={handleVideoTouchEnd}
+            style={{
+              touchAction: 'none',
+              transform: `translate3d(${panOffset.x}px, ${panOffset.y}px, 0) scale(${zoomLevel})`,
+              transformOrigin: 'center center',
+            }}
+            className="absolute inset-0 h-full w-full object-cover will-change-transform"
           />
 
           {/* Grid View Overlay */}
@@ -728,118 +1087,306 @@ export const SmartCameraModal: React.FC = () => {
             />
           )}
 
-          {/* Interactive Live Measurement Preview Overlay */}
+          {/* Interactive Live Measurement Preview Overlay (Multi-Line + Corner + & Center Delete Bin) */}
           {permission === 'granted' && overlayMode === 'measurement' && (
             <div className="pointer-events-none absolute inset-0 z-10">
               <svg className="h-full w-full">
-                <line
-                  x1={`${measurePtA.x * 100}%`}
-                  y1={`${measurePtA.y * 100}%`}
-                  x2={`${measurePtB.x * 100}%`}
-                  y2={`${measurePtB.y * 100}%`}
-                  stroke="#f7d23a"
-                  strokeWidth="2.5"
-                  strokeDasharray="6 4"
-                />
-                <circle
-                  cx={`${measurePtA.x * 100}%`}
-                  cy={`${measurePtA.y * 100}%`}
-                  r="8"
-                  fill="#f7d23a"
-                  stroke="#141a4a"
-                  strokeWidth="2.5"
-                />
-                <circle
-                  cx={`${measurePtB.x * 100}%`}
-                  cy={`${measurePtB.y * 100}%`}
-                  r="8"
-                  fill="#f7d23a"
-                  stroke="#141a4a"
-                  strokeWidth="2.5"
-                />
+                {measureLines.map((line) => {
+                  const isActive = line.id === activeMeasureLine?.id;
+                  const isDeleteTarget = line.id === deleteTargetLineId;
+                  return (
+                    <g key={line.id}>
+                      <line
+                        x1={`${line.a.x * 100}%`}
+                        y1={`${line.a.y * 100}%`}
+                        x2={`${line.b.x * 100}%`}
+                        y2={`${line.b.y * 100}%`}
+                        stroke="transparent"
+                        strokeWidth="28"
+                        style={{ pointerEvents: 'stroke' }}
+                        className="cursor-pointer"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          setActiveLineId(line.id);
+                          setDeleteTargetLineId((prev) => (prev === line.id ? null : line.id));
+                        }}
+                      />
+                      <line
+                        x1={`${line.a.x * 100}%`}
+                        y1={`${line.a.y * 100}%`}
+                        x2={`${line.b.x * 100}%`}
+                        y2={`${line.b.y * 100}%`}
+                        stroke={isDeleteTarget ? '#f87171' : '#f7d23a'}
+                        strokeWidth={isActive ? '3' : '2.2'}
+                        strokeDasharray="6 4"
+                      />
+                    </g>
+                  );
+                })}
+
+                {pendingStartPt && (
+                  <circle
+                    cx={`${pendingStartPt.x * 100}%`}
+                    cy={`${pendingStartPt.y * 100}%`}
+                    r="8"
+                    fill="#f7d23a"
+                    stroke="#141a4a"
+                    strokeWidth="2.5"
+                  />
+                )}
               </svg>
 
-              {/* Floating Distance Badge right at midpoint */}
-              <div
-                style={{
-                  left: `${((measurePtA.x + measurePtB.x) / 2) * 100}%`,
-                  top: `${((measurePtA.y + measurePtB.y) / 2) * 100}%`,
-                }}
-                onClick={(e) => e.stopPropagation()}
-                className="pointer-events-auto absolute -translate-x-1/2 -translate-y-8 rounded-full bg-[#141a4a]/85 px-3 py-1 text-xs font-semibold text-[#f7d23a] shadow-lg backdrop-blur-md"
-              >
-                {formatDimension(liveSpanMeters, unit)} ·{' '}
-                {calibration ? 'Calibrated' : depthCaps.arcoreAvailable ? 'Depth' : 'Est.'}
-              </div>
+              {/* Draggable Endpoint Handles + Edge (+) Corner Add Buttons + Center Pill with Delete Bin */}
+              {measureLines.map((line) => {
+                const metrics = computeLineMetrics(line.a, line.b, measureLines.length);
+                const midX = (line.a.x + line.b.x) / 2;
+                const midY = (line.a.y + line.b.y) / 2;
+                const isActive = line.id === activeMeasureLine?.id;
+                const isDeleteTarget = line.id === deleteTargetLineId;
 
-              {/* Compact Floating Calibration & Save-to-Room Bar */}
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="pointer-events-auto absolute left-1/2 top-16 flex -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-black/55 px-3 py-1.5 backdrop-blur-md"
-              >
-                <input
-                  type="number"
-                  step="0.05"
-                  min="0.1"
-                  value={calInputM}
-                  onChange={(e) => setCalInputM(e.target.value)}
-                  className="w-16 rounded-lg bg-white/15 px-2 py-1 text-center text-xs font-semibold text-white outline-none"
-                  aria-label="Reference metres"
-                />
+                const isEndpointShared = (pt: Point2D, selfEnd: 'a' | 'b') =>
+                  measureLines.some((other) => {
+                    if (other.id === line.id) {
+                      const otherPt = selfEnd === 'a' ? other.b : other.a;
+                      return Math.hypot(otherPt.x - pt.x, otherPt.y - pt.y) < 0.015;
+                    }
+                    return (
+                      Math.hypot(other.a.x - pt.x, other.a.y - pt.y) < 0.015 ||
+                      Math.hypot(other.b.x - pt.x, other.b.y - pt.y) < 0.015
+                    );
+                  });
+
+                const lvx = line.b.x - line.a.x;
+                const lvy = line.b.y - line.a.y;
+                const lLen = Math.hypot(lvx, lvy) || 1;
+                const ux = lvx / lLen;
+                const uy = lvy / lLen;
+
+                const plusOffsetA: Point2D = {
+                  x: Math.min(0.95, Math.max(0.05, line.a.x - ux * 0.045)),
+                  y: Math.min(0.84, Math.max(0.12, line.a.y - uy * 0.045)),
+                };
+                const plusOffsetB: Point2D = {
+                  x: Math.min(0.95, Math.max(0.05, line.b.x + ux * 0.045)),
+                  y: Math.min(0.84, Math.max(0.12, line.b.y + uy * 0.045)),
+                };
+
+                const showPlusAtA = isActive || !isEndpointShared(line.a, 'a');
+                const showPlusAtB = isActive || !isEndpointShared(line.b, 'b');
+
+                return (
+                  <React.Fragment key={`${line.id}_controls`}>
+                    {/* Endpoint A Drag Handle */}
+                    <button
+                      type="button"
+                      aria-label="Drag measurement corner A"
+                      onPointerDown={(ev) => {
+                        ev.stopPropagation();
+                        startDragEndpoint(line.id, 'a', line.a);
+                      }}
+                      onClick={(ev) => ev.stopPropagation()}
+                      style={{
+                        left: `${line.a.x * 100}%`,
+                        top: `${line.a.y * 100}%`,
+                      }}
+                      className={`pointer-events-auto absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-2 border-[#141a4a] shadow ${
+                        isActive ? 'bg-[#f7d23a]' : 'bg-white'
+                      }`}
+                    />
+
+                    {/* Endpoint B Drag Handle */}
+                    <button
+                      type="button"
+                      aria-label="Drag measurement corner B"
+                      onPointerDown={(ev) => {
+                        ev.stopPropagation();
+                        startDragEndpoint(line.id, 'b', line.b);
+                      }}
+                      onClick={(ev) => ev.stopPropagation()}
+                      style={{
+                        left: `${line.b.x * 100}%`,
+                        top: `${line.b.y * 100}%`,
+                      }}
+                      className={`pointer-events-auto absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-2 border-[#141a4a] shadow ${
+                        isActive ? 'bg-[#f7d23a]' : 'bg-white'
+                      }`}
+                    />
+
+                    {/* + Button at Edge A to add corner/branch measurement */}
+                    {showPlusAtA && (
+                      <button
+                        type="button"
+                        aria-label="Add additional measurement at edge"
+                        title="Add measurement at corner"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          handleAddMeasurementFromEdge(line.a, line.b);
+                        }}
+                        style={{
+                          left: `${plusOffsetA.x * 100}%`,
+                          top: `${plusOffsetA.y * 100}%`,
+                        }}
+                        className="pointer-events-auto absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-[#141a4a]/90 text-[#f7d23a] shadow-lg backdrop-blur-md transition hover:scale-110"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+
+                    {/* + Button at Edge B to add corner/branch measurement */}
+                    {showPlusAtB && (
+                      <button
+                        type="button"
+                        aria-label="Add additional measurement at edge"
+                        title="Add measurement at corner"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          handleAddMeasurementFromEdge(line.b, line.a);
+                        }}
+                        style={{
+                          left: `${plusOffsetB.x * 100}%`,
+                          top: `${plusOffsetB.y * 100}%`,
+                        }}
+                        className="pointer-events-auto absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-[#141a4a]/90 text-[#f7d23a] shadow-lg backdrop-blur-md transition hover:scale-110"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+
+                    {/* Center Label + Delete Bin Button (tapping center toggles Delete Bin icon) */}
+                    <div
+                      style={{
+                        left: `${midX * 100}%`,
+                        top: `${midY * 100}%`,
+                      }}
+                      onClick={(ev) => ev.stopPropagation()}
+                      className="pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveLineId(line.id);
+                          setDeleteTargetLineId((prev) => (prev === line.id ? null : line.id));
+                        }}
+                        title="Tap center to delete line"
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold shadow-lg backdrop-blur-md transition ${
+                          isDeleteTarget
+                            ? 'bg-red-600 text-white'
+                            : isActive
+                              ? 'bg-[#141a4a]/90 text-[#f7d23a]'
+                              : 'bg-black/65 text-white'
+                        }`}
+                      >
+                        {formatDimension(metrics.meters, unit)}
+                        {isActive && measureLines.length === 1
+                          ? ` · ${calibration ? 'Calibrated' : depthCaps.arcoreAvailable ? 'Depth' : 'Est.'}`
+                          : ''}
+                      </button>
+
+                      {isDeleteTarget && (
+                        <button
+                          type="button"
+                          aria-label="Delete measurement line"
+                          title="Delete line"
+                          onClick={() => handleDeleteMeasurementLine(line.id)}
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-white shadow-lg transition hover:bg-red-700"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </React.Fragment>
+                );
+              })}
+
+              {measureLines.length === 0 && (
                 <button
                   type="button"
-                  onClick={handleCalibrateLiveScale}
-                  className="rounded-lg bg-[#f7d23a] px-2.5 py-1 text-[11px] font-semibold text-[#141a4a]"
+                  aria-label="Add new measurement line"
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    const newId = `mline_${Date.now()}`;
+                    setMeasureLines([
+                      { id: newId, a: { x: 0.25, y: 0.52 }, b: { x: 0.75, y: 0.52 } },
+                    ]);
+                    setActiveLineId(newId);
+                    setPendingStartPt(null);
+                  }}
+                  className="pointer-events-auto absolute left-1/2 top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-[#141a4a]/90 text-[#f7d23a] shadow-lg backdrop-blur-md"
                 >
-                  Calibrate (m)
+                  <Plus className="h-5 w-5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyLiveSpanToRoom('length')}
-                  className="rounded-lg bg-white/15 px-2 py-1 text-[11px] font-medium text-white hover:bg-white/25"
-                >
-                  Set L
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyLiveSpanToRoom('width')}
-                  className="rounded-lg bg-white/15 px-2 py-1 text-[11px] font-medium text-white hover:bg-white/25"
-                >
-                  Set W
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyLiveSpanToRoom('ceiling')}
-                  className="rounded-lg bg-white/15 px-2 py-1 text-[11px] font-medium text-white hover:bg-white/25"
-                >
-                  Set H
-                </button>
-              </div>
+              )}
+
             </div>
           )}
 
-          {/* Top-Left Minimal Floating Area & Progress Pill (no header bar) */}
-          {permission === 'granted' && (
+          {/* Top-Left Measurements Calibration Bar (in place of removed wall pill) + Zoom Badge */}
+          {permission === 'granted' && (overlayMode === 'measurement' || zoomLevel > 1.02) && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="pointer-events-auto absolute left-4 top-4 z-20 flex items-center gap-2"
+              className="pointer-events-auto absolute left-4 top-4 z-20 flex max-w-[calc(100vw-11.5rem)] flex-wrap items-center gap-1.5"
             >
-              <button
-                type="button"
-                onClick={() => setActiveAreaIdx((i) => (i + 1) % SCAN_AREA_GUIDANCE.length)}
-                className="flex items-center gap-2 rounded-full bg-black/45 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-md hover:bg-black/65"
-                title={currentArea.instruction}
-              >
-                <span className="text-[#f7d23a]">{progressPercent}%</span>
-                <span>{currentArea.label}</span>
-                {capturedAreaIds.includes(currentArea.id) && <Check className="h-3.5 w-3.5 text-emerald-400" />}
-              </button>
-
-              {(liveLightStatus === 'low' || liveBlurStatus === 'blurry') && (
-                <span className="rounded-full bg-amber-500/85 px-2.5 py-1 text-[10px] font-semibold text-black backdrop-blur-md">
-                  {liveBlurStatus === 'blurry' ? 'Hold steady' : 'Low light'}
-                </span>
+              {overlayMode === 'measurement' && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-black/55 px-3 py-1.5 backdrop-blur-md">
+                  <input
+                    type="number"
+                    step="0.05"
+                    min="0.1"
+                    value={calInputM}
+                    onChange={(e) => setCalInputM(e.target.value)}
+                    className="w-16 rounded-lg bg-white/15 px-2 py-1 text-center text-xs font-semibold text-white outline-none"
+                    aria-label="Reference metres"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCalibrateLiveScale}
+                    className="rounded-lg bg-[#f7d23a] px-2.5 py-1 text-[11px] font-semibold text-[#141a4a]"
+                  >
+                    Calibrate (m)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyLiveSpanToRoom('length')}
+                    className="rounded-lg bg-white/15 px-2 py-1 text-[11px] font-medium text-white hover:bg-white/25"
+                  >
+                    Set L
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyLiveSpanToRoom('width')}
+                    className="rounded-lg bg-white/15 px-2 py-1 text-[11px] font-medium text-white hover:bg-white/25"
+                  >
+                    Set W
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyLiveSpanToRoom('ceiling')}
+                    className="rounded-lg bg-white/15 px-2 py-1 text-[11px] font-medium text-white hover:bg-white/25"
+                  >
+                    Set H
+                  </button>
+                </div>
               )}
+
+              {zoomLevel > 1.02 && (
+                <button
+                  type="button"
+                  onClick={resetPreviewZoom}
+                  title="Tap to reset zoom"
+                  className="rounded-full bg-[#141a4a]/80 px-2.5 py-1 text-[11px] font-semibold text-[#f7d23a] backdrop-blur-md hover:bg-[#141a4a]"
+                >
+                  {zoomLevel.toFixed(1)}×
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Hold Steady / Low Light Status Pill in Measurements' Previous Top-Center Slot */}
+          {permission === 'granted' && (liveLightStatus === 'low' || liveBlurStatus === 'blurry') && (
+            <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2">
+              <span className="rounded-full bg-amber-500/85 px-3 py-1 text-[11px] font-semibold text-black shadow-md backdrop-blur-md">
+                {liveBlurStatus === 'blurry' ? 'Hold steady' : 'Low light'}
+              </span>
             </div>
           )}
 
@@ -885,7 +1432,11 @@ export const SmartCameraModal: React.FC = () => {
 
           {/* Brief Floating Toast / Warning */}
           {(captureWarning || savedLiveToast) && (
-            <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2 rounded-full bg-black/70 px-3.5 py-1.5 text-xs font-medium text-[#f7d23a] backdrop-blur-md">
+            <div
+              className={`pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 rounded-full bg-black/70 px-3.5 py-1.5 text-xs font-medium text-[#f7d23a] backdrop-blur-md ${
+                liveLightStatus === 'low' || liveBlurStatus === 'blurry' ? 'top-24' : 'top-16'
+              }`}
+            >
               {savedLiveToast || captureWarning}
             </div>
           )}
@@ -1205,20 +1756,18 @@ export const SmartCameraModal: React.FC = () => {
           {stage === 'report' && (
             <SpaceMeasurementReport
               roomType={roomType}
+              selectedSpaceOption={selectedSpaceOption}
               measurements={measurements}
               calibration={calibration}
-              detectedFeatures={detectedFeatures}
-              obstructions={obstructions}
               photos={photos}
               unit={unit}
               onChangeUnit={setUnit}
               onChangeRoomType={setRoomType}
+              onChangeSelectedSpaceOption={setSelectedSpaceOption}
               onUpdateMeasurements={(nextMeas, nextCal) => {
                 setMeasurements(nextMeas);
                 if (nextCal !== undefined) setCalibration(nextCal);
               }}
-              onUpdateFeatures={setDetectedFeatures}
-              onUpdateObstructions={setObstructions}
               onDeletePhoto={(pid) => setPhotos((prev) => prev.filter((p) => p.photoId !== pid))}
               onAddMorePhotos={() => {
                 setStage('camera');
@@ -1236,6 +1785,8 @@ export const SmartCameraModal: React.FC = () => {
               photos={photos}
               unit={unit}
               onChangeUnit={setUnit}
+              onChangeRoomType={setRoomType}
+              onChangeSelectedSpaceOption={setSelectedSpaceOption}
               user={user}
               onSignIn={handleSignIn}
               onSaveToAccount={async () => {

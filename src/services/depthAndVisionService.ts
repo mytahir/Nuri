@@ -130,16 +130,48 @@ export function analyzeCanvasQuality(canvas: HTMLCanvasElement): FrameQualityRes
   };
 }
 
+export interface VideoZoomCropOptions {
+  zoom: number;
+  panX: number;
+  panY: number;
+  viewportWidth: number;
+  viewportHeight: number;
+}
+
 export function captureCompressedPhotoFromVideo(
   video: HTMLVideoElement,
-  area: ScanAreaGuidance
+  area: ScanAreaGuidance,
+  zoomCrop?: VideoZoomCropOptions
 ): CapturedScanPhoto | null {
   if (!video.videoWidth || !video.videoHeight) return null;
 
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+
+  let sx = 0;
+  let sy = 0;
+  let sWidth = vw;
+  let sHeight = vh;
+
+  if (
+    zoomCrop &&
+    zoomCrop.zoom > 1.01 &&
+    zoomCrop.viewportWidth > 0 &&
+    zoomCrop.viewportHeight > 0
+  ) {
+    const coverScale = Math.max(zoomCrop.viewportWidth / vw, zoomCrop.viewportHeight / vh);
+    sWidth = Math.min(vw, zoomCrop.viewportWidth / zoomCrop.zoom / coverScale);
+    sHeight = Math.min(vh, zoomCrop.viewportHeight / zoomCrop.zoom / coverScale);
+    const centerX = vw / 2 - zoomCrop.panX / (zoomCrop.zoom * coverScale);
+    const centerY = vh / 2 - zoomCrop.panY / (zoomCrop.zoom * coverScale);
+    sx = Math.max(0, Math.min(vw - sWidth, centerX - sWidth / 2));
+    sy = Math.max(0, Math.min(vh - sHeight, centerY - sHeight / 2));
+  }
+
   const maxSide = 1024;
-  const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
-  const width = Math.max(160, Math.round(video.videoWidth * scale));
-  const height = Math.max(120, Math.round(video.videoHeight * scale));
+  const scale = Math.min(1, maxSide / Math.max(sWidth, sHeight));
+  const width = Math.max(160, Math.round(sWidth * scale));
+  const height = Math.max(120, Math.round(sHeight * scale));
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -147,7 +179,7 @@ export function captureCompressedPhotoFromVideo(
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  ctx.drawImage(video, 0, 0, width, height);
+  ctx.drawImage(video, sx, sy, sWidth, sHeight, 0, 0, width, height);
   const quality = analyzeCanvasQuality(canvas);
   let dataUrl = canvas.toDataURL('image/jpeg', 0.78);
   if (dataUrl.length > 360000) {

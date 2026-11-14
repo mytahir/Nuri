@@ -579,7 +579,7 @@ export async function submitQuotationRequest(params: {
         ...params.scan,
         vendorShareConsent: true,
         quotationRequestedAt: now,
-        selectedSpaceOption: params.selectedProductLine,
+        selectedSpaceOption: params.selectedProductLine.slice(0, 120),
         updatedAt: now,
       },
       { merge: true }
