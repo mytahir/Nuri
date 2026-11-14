@@ -67,6 +67,11 @@
         "notes": { "type": "string" },
         "consentToSharePhotosAndMeasurements": { "type": "boolean" },
         "status": { "type": "string", "enum": ["new", "reviewed", "quoted", "archived"] },
+        "materialPreviews": { "type": "array" },
+        "generatedDesignImageUrl": { "type": "string" },
+        "quotedPriceNgn": { "type": "number" },
+        "businessQuoteNotes": { "type": "string" },
+        "quotedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

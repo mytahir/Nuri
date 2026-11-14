@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>nuur — Stack-smart kitchenware</title>
-    <meta name="description" content="nuur stack-smart kitchenware landing page with balloon-drop folding grill pan interactive scroll experience.">
-    <meta property="og:title" content="nuur — Stack-smart kitchenware">
-    <meta property="og:description" content="nuur stack-smart kitchenware landing page with balloon-drop folding grill pan interactive scroll experience.">
+    <title>noor — Stack-smart kitchenware</title>
+    <meta name="description" content="noor stack-smart kitchenware landing page with balloon-drop folding grill pan interactive scroll experience.">
+    <meta property="og:title" content="noor — Stack-smart kitchenware">
+    <meta property="og:description" content="noor stack-smart kitchenware landing page with balloon-drop folding grill pan interactive scroll experience.">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -60,6 +60,39 @@
         scroll-margin-top: 9.3vh;
       }
 
+      /* Full-screen Logo Loader with Zoom In/Out */
+      @keyframes noorLoaderZoom {
+        0%, 100% {
+          transform: scale(0.91);
+          opacity: 0.92;
+        }
+        50% {
+          transform: scale(1.08);
+          opacity: 1;
+        }
+      }
+      #noor-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 240;
+        background: radial-gradient(circle at 50% 42%, #1d2b64 0%, #141a4a 55%, #0b1033 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: opacity .5s var(--ease), visibility .5s var(--ease);
+      }
+      #noor-loader.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .noor-loader-logo {
+        width: clamp(160px, 28vw, 270px);
+        height: auto;
+        animation: noorLoaderZoom 1.5s ease-in-out infinite;
+        filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.35));
+      }
+
       /* Navigation */
       #nav {
         position: fixed;
@@ -67,21 +100,14 @@
         margin-left: calc(var(--w) / -2);
         top: 1.9vh;
         width: var(--w);
-        height: 5vh;
-        min-height: 40px;
+        height: 5.2vh;
+        min-height: 46px;
         background: #fff;
         border-radius: 10px;
         display: flex;
         align-items: center;
-        padding: 0 3.9vw;
+        padding: 0 2.4vw;
         z-index: 50;
-      }
-      #nav .logo {
-        font-size: clamp(17px, 1.35vw, 24px);
-        font-weight: 600;
-        letter-spacing: -0.03em;
-        color: var(--ink);
-        transition: opacity .25s var(--ease), visibility .25s var(--ease);
       }
       #links {
         position: absolute;
@@ -131,14 +157,15 @@
         margin-left: auto;
         display: flex;
         align-items: center;
-        gap: 14px;
+        gap: 10px;
         transition: opacity .25s var(--ease), visibility .25s var(--ease);
       }
       #account-portal-btn {
+        position: relative;
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 5px 12px;
+        gap: 7px;
+        padding: 5px 12px 5px 7px;
         border-radius: 999px;
         background: var(--navy);
         color: #fff;
@@ -154,32 +181,54 @@
         background: var(--navy);
         color: #f7d23a;
       }
+      #account-portal-btn .ap-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.14);
+        flex-shrink: 0;
+      }
+      #account-portal-btn .ap-label {
+        max-width: 160px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
       #account-portal-btn .ap-badge {
         display: none;
         align-items: center;
         justify-content: center;
-        min-width: 17px;
-        height: 17px;
+        min-width: 19px;
+        height: 19px;
         padding: 0 5px;
         border-radius: 999px;
         background: #f7d23a;
         color: #141a4a;
         font-size: 10px;
-        font-weight: 600;
+        font-weight: 700;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
       }
       #search {
-        width: 18px;
-        height: 18px;
-        display: flex;
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        display: inline-flex;
         align-items: center;
         justify-content: center;
-        transition: opacity .25s var(--ease), visibility .25s var(--ease);
+        color: var(--ink);
+        flex-shrink: 0;
+        transition: background .2s var(--ease), opacity .25s var(--ease), visibility .25s var(--ease);
+      }
+      #search:hover {
+        background: #f4f2eb;
       }
       #search svg {
         width: 18px;
         height: 18px;
+        pointer-events: none;
       }
-      body.search #nav .logo,
       body.search #links,
       body.search #nav .nav-right,
       body.search #search {
@@ -419,8 +468,8 @@
         border-radius: 14px;
         overflow: hidden;
         background-color: #0d1650;
-        background-position: center;
-        background-size: cover;
+        background-position: center center;
+        background-size: 100% 100%;
         background-repeat: no-repeat;
       }
       #sky .tag {
@@ -440,18 +489,16 @@
         position: relative;
         top: .2em;
       }
-      #sky .word {
+      #sky .word-logo {
         position: absolute;
         left: 6.1%;
         bottom: 5.4%;
-        color: #fff;
-        font-size: 27vh;
-        font-weight: 500;
-        line-height: .74;
-        letter-spacing: -0.035em;
+        width: clamp(175px, 34%, 440px);
+        height: auto;
         z-index: 3;
         pointer-events: none;
         user-select: none;
+        filter: drop-shadow(0 8px 24px rgba(10, 14, 48, 0.42));
       }
       #balloons {
         position: absolute;
@@ -1269,12 +1316,18 @@
         max-width: 380px;
       }
       .f-logo {
-        font-size: clamp(22px, 1.8vw, 30px);
-        font-weight: 600;
-        letter-spacing: -0.03em;
-        color: var(--ink);
-        display: inline-block;
-        margin-bottom: 12px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 7px 14px;
+        border-radius: 10px;
+        background: var(--navy);
+        margin-bottom: 14px;
+      }
+      .f-logo-img {
+        height: clamp(20px, 1.8vw, 28px);
+        width: auto;
+        display: block;
       }
       .f-tagline {
         font-size: clamp(13px, 0.95vw, 15px);
@@ -1498,8 +1551,15 @@
           display: none !important;
         }
         #nav, #nav-search, #search-panel {
-          padding-left: 18px;
-          padding-right: 18px;
+          padding-left: 14px;
+          padding-right: 14px;
+        }
+        #account-portal-btn {
+          padding: 4px 10px 4px 6px;
+          gap: 5px;
+        }
+        #account-portal-btn .ap-label {
+          max-width: 105px;
         }
         #hero {
           flex-direction: column;
@@ -1510,8 +1570,9 @@
           flex: none;
           height: 72vh;
         }
-        #sky .word {
-          font-size: 34vw;
+        #sky .word-logo {
+          width: 58%;
+          bottom: 6%;
         }
         #card {
           flex: none;
@@ -1584,9 +1645,13 @@
     </style>
   </head>
   <body>
+    <!-- 0. Zooming Official Logo Loader -->
+    <div id="noor-loader" aria-label="Loading noor">
+      <img src="/assets/aistudio/file_00000000f4048243ba9bda2ad82b443b_30238ddb.png" alt="noor" class="noor-loader-logo">
+    </div>
+
     <!-- 1. Fixed navigation bar -->
     <nav id="nav">
-      <a href="#hero" class="logo">nuur</a>
       <div id="links">
         <a href="#kitchen" class="shop">
           Shop
@@ -1594,19 +1659,25 @@
             <polyline points="1.5,3.5 5,7 8.5,3.5"/>
           </svg>
         </a>
-        <a href="#hero">nuur</a>
-        <a href="#kitchen">nuur PRO</a>
+        <a href="#hero">noor</a>
+        <a href="#kitchen">noor PRO</a>
         <a href="#furniture-hero">Living</a>
         <a href="#kitchen">Simply Good</a>
         <a href="#footer">Journal</a>
       </div>
       <div class="nav-right">
-        <button type="button" id="account-portal-btn" aria-label="Sign in to nuur or nuur Business">
+        <button type="button" id="account-portal-btn" aria-label="Profile and notifications">
+          <span class="ap-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+          </span>
           <span class="ap-label">Sign In</span>
-          <span class="ap-badge" aria-hidden="true"></span>
+          <span class="ap-badge" aria-label="Notifications"></span>
         </button>
-        <button id="search" aria-label="Search">
-          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+        <button type="button" id="search" aria-label="Search">
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <circle cx="8.5" cy="8.5" r="6"/>
             <line x1="13" y1="13" x2="18" y2="18"/>
           </svg>
@@ -1617,8 +1688,8 @@
           <circle cx="8.5" cy="8.5" r="6"/>
           <line x1="13" y1="13" x2="18" y2="18"/>
         </svg>
-        <input id="search-input" type="text" placeholder="Search cookware, icons, or collections (e.g. Briefcase, Grill, Stack-smart)..." autocomplete="off">
-        <button type="button" id="search-clear" class="search-action">Clear</button>
+        <input id="search-input" type="text" placeholder="Search businesses, customers, cookware, or collections..." autocomplete="off">
+        <button type="button" id="search-clear" class="search-action" aria-label="Clear search">Clear</button>
         <button type="button" id="search-close" class="search-action" aria-label="Close search">✕</button>
       </div>
     </nav>
@@ -1680,7 +1751,7 @@
     </div>
 
     <!-- 2b. Search results strip -->
-    <div id="search-panel" role="dialog" aria-label="Search nuur">
+    <div id="search-panel" role="dialog" aria-label="Search noor">
       <div id="search-meta" class="search-meta">Popular searches</div>
       <div id="search-results"></div>
     </div>
@@ -1691,7 +1762,7 @@
         <div class="tag">Stack-smart<sup>™</sup><br>kitchenware</div>
         <div id="balloons"></div>
         <canvas class="grill" id="gS"></canvas>
-        <div class="word">nuur</div>
+        <img src="/assets/aistudio/file_00000000f4048243ba9bda2ad82b443b_30238ddb.png" alt="noor" class="word-logo">
       </div>
       <aside id="card">
         <span class="new">NEW</span>
@@ -1767,7 +1838,7 @@
       <div>
         <h3 class="sd-title" id="sd-title">sella Modular Cushion Set</h3>
         <div class="sd-price-row">
-          <span class="sd-price" id="sd-price">$240</span>
+          <span class="sd-price" id="sd-price">₦360,000</span>
           <span class="sd-spec" id="sd-spec">3-piece stackable wool & bouclé</span>
         </div>
       </div>
@@ -1787,7 +1858,7 @@
           <span id="sd-qty-val">1</span>
           <button type="button" id="sd-plus" aria-label="Increase quantity">+</button>
         </div>
-        <button type="button" class="sd-add" id="sd-add">Add to Bag — $240</button>
+        <button type="button" class="sd-add" id="sd-add">Add to Bag — ₦360,000</button>
       </div>
       <div class="sd-bag-note" id="sd-bag-note" aria-live="polite"></div>
     </aside>
@@ -1796,7 +1867,9 @@
     <footer id="footer">
       <div class="f-top">
         <div class="f-brand">
-          <a href="#hero" class="f-logo">nuur</a>
+          <a href="#hero" class="f-logo" aria-label="noor home">
+            <img src="/assets/aistudio/file_00000000f4048243ba9bda2ad82b443b_30238ddb.png" alt="noor" class="f-logo-img">
+          </a>
           <p class="f-tagline">Thoughtfully engineered stack-smart cookware designed to declutter your kitchen and elevate every meal.</p>
           <div class="f-pill">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
@@ -1886,7 +1959,7 @@
       </div>
 
       <div class="f-bottom">
-        <div>© 2026 nuur. All rights reserved.</div>
+        <div>© 2026 noor. All rights reserved.</div>
         <div class="f-legal">
           <a href="#footer">Privacy Policy</a>
           <a href="#footer">Terms of Service</a>
@@ -1922,7 +1995,7 @@
 
       (function() {
         // §2 Assets
-        const SKY = "https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261109_013341_08629ffd-6ab5-44a8-bec8-f1939ab3a6cd.png&w=2048&q=88";
+        const SKY = "/assets/aistudio/file_0000000061dc81f4b6b92adba3b93f7c_2dbc061f.png";
         const BALLOONS = "https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261109_013346_9a3e7023-d72b-4572-a9b2-cc7a8f57a248.png&w=1024&q=90";
         const KITCHEN = "https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261109_015339_b6f97f82-8012-44de-a22b-fe02bd458b20.png&w=2688&q=88";
         const GRILL_CLIP = "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261109_014328_9a7b4687-246e-497b-9bb9-42c285db3f47.mp4";
@@ -2267,19 +2340,19 @@
             e.preventDefault();
             const input = newsletterForm.querySelector('input');
             if (input) input.value = '';
-            newsletterStatus.textContent = 'Thank you for subscribing to nuur!';
+            newsletterStatus.textContent = 'Thank you for subscribing to noor!';
             setTimeout(function() {
               newsletterStatus.textContent = '';
             }, 4000);
           });
         }
 
-        // Functional Search & Icon Results
+        // Functional Search across Registered Businesses, Customer Requests & Catalog
         const SEARCH_ITEMS = [
           {
-            title: 'nuur PRO Briefcase Kit',
+            title: 'noor PRO Briefcase Kit',
             sub: 'Portable cookware carry case',
-            keywords: 'briefcase bag carry case travel portable pro kit chef nuur',
+            keywords: 'briefcase bag carry case travel portable pro kit chef noor',
             href: '#kitchen',
             icon: '<rect x="5" y="10" width="26" height="19" rx="2"/><path d="M13 10 V7 C13 5.5 14 5 15 5 H21 C22 5 23 5.5 23 7 V10"/><path d="M5 17 H31"/><path d="M16 17 V20 H20 V17"/>'
           },
@@ -2306,8 +2379,8 @@
           },
           {
             title: 'Shop All Cookware',
-            sub: 'Explore the full nuur range',
-            keywords: 'shop all store catalog cookware collection nuur',
+            sub: 'Explore the full noor range',
+            keywords: 'shop all store catalog cookware collection noor',
             href: '#kitchen',
             icon: '<rect x="5" y="14" width="26" height="17"/><path d="M3 14 L6 6 L30 6 L33 14"/><path d="M14 31 L14 22 L22 22 L22 31"/><rect x="9" y="18" width="4" height="3"/>'
           },
@@ -2356,6 +2429,52 @@
         const searchMeta = document.getElementById('search-meta');
         const searchResults = document.getElementById('search-results');
 
+        function escapeHtml(str) {
+          return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+        }
+
+        function getDynamicSearchEntries() {
+          const portalData = window.__noorPortalData || {};
+          const dynamic = [];
+
+          // Incoming Customer requests (visible to signed-in Business) or Customer's own store quotes
+          if (Array.isArray(portalData.customerRequests)) {
+            portalData.customerRequests.forEach(function(req) {
+              const rawName = req.clientName || req.businessName || 'Customer Request';
+              const name = String(rawName)
+                .replace(/\b(?:nuur|noor)\s+client\b/gi, 'noor Customer')
+                .replace(/\bclient\b/gi, 'Customer');
+              dynamic.push({
+                title: name,
+                sub: (req.roomType || 'Space Scan') + ' · ' + (req.businessName || 'noor Request'),
+                keywords: (name + ' ' + (req.clientEmail || '') + ' ' + (req.businessName || '') + ' ' + (req.roomType || '') + ' customer').toLowerCase(),
+                action: 'open-request',
+                requestId: req.requestId,
+                icon: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'
+              });
+            });
+          }
+
+          // Registered Businesses
+          if (Array.isArray(portalData.businesses)) {
+            portalData.businesses.forEach(function(biz) {
+              dynamic.push({
+                title: biz.businessName,
+                sub: (biz.category || 'Store') + (biz.city ? ' · ' + biz.city : ''),
+                keywords: (biz.businessName + ' ' + (biz.category || '') + ' ' + (biz.city || '') + ' ' + (biz.description || '') + ' business store').toLowerCase(),
+                action: 'open-portal',
+                icon: '<path d="M3 9l2-5h14l2 5"/><path d="M4 9v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M9 21v-6h6v6"/>'
+              });
+            });
+          }
+
+          return dynamic;
+        }
+
         function renderSearchResults(query) {
           if (!searchResults || !searchMeta) return;
           const q = (query || '').trim().toLowerCase();
@@ -2363,36 +2482,51 @@
             searchClear.classList.toggle('visible', q.length > 0);
           }
 
+          const allEntries = getDynamicSearchEntries().concat(SEARCH_ITEMS);
+
           const matches = q
-            ? SEARCH_ITEMS.filter(function(item) {
+            ? allEntries.filter(function(item) {
                 return (
                   item.title.toLowerCase().indexOf(q) !== -1 ||
                   item.sub.toLowerCase().indexOf(q) !== -1 ||
                   item.keywords.toLowerCase().indexOf(q) !== -1
                 );
               })
-            : SEARCH_ITEMS;
+            : allEntries.slice(0, 12);
 
           if (!q) {
-            searchMeta.textContent = 'Popular searches & icons (' + matches.length + ')';
+            searchMeta.textContent = 'Popular searches, businesses & customers (' + matches.length + ')';
           } else {
             searchMeta.textContent = matches.length + (matches.length === 1 ? ' result' : ' results') + ' for "' + query.trim() + '"';
           }
 
           if (matches.length === 0) {
-            searchResults.innerHTML = '<div class="search-empty">No matching items for "' + query.trim().replace(/</g, '&lt;') + '". Try searching for Briefcase, Grill, Stack-smart, or EverCoat.</div>';
+            searchResults.innerHTML = '<div class="search-empty">No matching items for "' + escapeHtml(query.trim()) + '". Try searching a Business name, Customer name, Cookware, or Cushion.</div>';
             return;
           }
 
           searchResults.innerHTML = matches.map(function(item) {
+            if (item.action === 'open-request' || item.action === 'open-portal') {
+              return (
+                '<button type="button" class="search-result" data-action="' + item.action + '" data-request-id="' + escapeHtml(item.requestId || '') + '">' +
+                  '<span class="sr-icon-wrap">' +
+                    '<svg class="sr-icon" viewBox="0 0 24 24">' + item.icon + '</svg>' +
+                  '</span>' +
+                  '<span class="sr-text" style="text-align:left">' +
+                    '<span class="sr-title">' + escapeHtml(item.title) + '</span>' +
+                    '<span class="sr-sub">' + escapeHtml(item.sub) + '</span>' +
+                  '</span>' +
+                '</button>'
+              );
+            }
             return (
               '<a href="' + item.href + '" class="search-result">' +
                 '<span class="sr-icon-wrap">' +
                   '<svg class="sr-icon" viewBox="0 0 36 36">' + item.icon + '</svg>' +
                 '</span>' +
                 '<span class="sr-text">' +
-                  '<span class="sr-title">' + item.title + '</span>' +
-                  '<span class="sr-sub">' + item.sub + '</span>' +
+                  '<span class="sr-title">' + escapeHtml(item.title) + '</span>' +
+                  '<span class="sr-sub">' + escapeHtml(item.sub) + '</span>' +
                 '</span>' +
               '</a>'
             );
@@ -2414,11 +2548,26 @@
 
         if (searchBtn) {
           searchBtn.addEventListener('click', function(e) {
+            e.preventDefault();
             e.stopPropagation();
             if (document.body.classList.contains('search')) {
               closeSearch();
             } else {
               openSearch();
+            }
+          });
+        }
+        if (searchResults) {
+          searchResults.addEventListener('click', function(e) {
+            const actionBtn = e.target.closest('[data-action]');
+            if (!actionBtn) return;
+            const action = actionBtn.getAttribute('data-action');
+            const requestId = actionBtn.getAttribute('data-request-id') || '';
+            closeSearch();
+            if (action === 'open-request') {
+              window.dispatchEvent(new CustomEvent('nuur:open-auth', { detail: { focusRequestId: requestId } }));
+            } else if (action === 'open-portal') {
+              window.dispatchEvent(new CustomEvent('nuur:open-auth'));
             }
           });
         }
@@ -2437,7 +2586,10 @@
           });
         }
         if (searchClose) {
-          searchClose.addEventListener('click', closeSearch);
+          searchClose.addEventListener('click', function(e) {
+            e.stopPropagation();
+            closeSearch();
+          });
         }
         document.addEventListener('keydown', function(e) {
           if (e.key === 'Escape' && document.body.classList.contains('search')) {
@@ -2624,9 +2776,9 @@
         if (sdImg) sdImg.src = CUSHION_STACK;
 
         function updateDrawerPrice() {
-          const total = sdQty * 240;
+          const total = sdQty * 360000;
           if (sdQtyVal) sdQtyVal.textContent = String(sdQty);
-          if (sdAdd) sdAdd.textContent = 'Add to Bag — $' + total;
+          if (sdAdd) sdAdd.textContent = 'Add to Bag — ₦' + total.toLocaleString('en-NG');
         }
 
         function openShopDrawer() {
@@ -3023,8 +3175,8 @@
           requestAnimationFrame(tick);
         }
 
-        // §11.8 Debug hook
-        window.__nuur = {
+        // §11.8 Debug hook & Preloader Dismissal
+        window.__nuur = window.__noor = {
           get p() { return sp; },
           get light1() { return light1; },
           get ready() { return frames.length; },
@@ -3050,6 +3202,27 @@
         } else {
           startLoop();
         }
+
+        // Smooth Zoom-in/out logo loader exit once page stabilizes
+        const loaderEl = document.getElementById('noor-loader');
+        let loaderDismissed = false;
+        function dismissLoader() {
+          if (loaderDismissed || !loaderEl) return;
+          loaderDismissed = true;
+          loaderEl.classList.add('is-hidden');
+          setTimeout(function() {
+            if (loaderEl && loaderEl.parentNode) loaderEl.parentNode.removeChild(loaderEl);
+          }, 550);
+        }
+        const skyPreload = new Image();
+        skyPreload.onload = function() {
+          setTimeout(dismissLoader, 850);
+        };
+        skyPreload.onerror = function() {
+          setTimeout(dismissLoader, 650);
+        };
+        skyPreload.src = SKY;
+        setTimeout(dismissLoader, 1650);
       })();
     </script>
   </body>

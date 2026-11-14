@@ -698,7 +698,7 @@ export const SmartCameraModal: React.FC = () => {
       className="fixed inset-0 z-[120] overflow-hidden bg-black text-white"
       role="dialog"
       aria-modal="true"
-      aria-label="NUUR Smart Camera"
+      aria-label="NOOR Smart Camera"
     >
       {/* STAGE 1: CLEAN FULL-SCREEN TRANSPARENT CAMERA VIEWFINDER */}
       {stage === 'camera' && (

@@ -68,7 +68,10 @@ service cloud.firestore {
           'clientName', 'clientEmail', 'scanId', 'roomType',
           'selectedProductLine', 'lengthM', 'widthM', 'ceilingHeightM',
           'floorAreaSqM', 'confidencePercent', 'photoPreviews', 'notes',
-          'consentToSharePhotosAndMeasurements', 'status', 'createdAt', 'updatedAt'
+          'consentToSharePhotosAndMeasurements', 'status',
+          'materialPreviews', 'generatedDesignImageUrl', 'quotedPriceNgn',
+          'businessQuoteNotes', 'quotedAt',
+          'createdAt', 'updatedAt'
         ]) &&
         data.requestId == requestId &&
         isValidId(data.businessId) &&
@@ -89,6 +92,11 @@ service cloud.firestore {
         isOptionalString(data.get('notes', null), 1000) &&
         data.consentToSharePhotosAndMeasurements == true &&
         data.status in ['new', 'reviewed', 'quoted', 'archived'] &&
+        (data.get('materialPreviews', null) == null || (data.materialPreviews is list && data.materialPreviews.size() <= 4)) &&
+        isOptionalString(data.get('generatedDesignImageUrl', null), 350000) &&
+        (data.get('quotedPriceNgn', null) == null || (data.quotedPriceNgn is number && data.quotedPriceNgn >= 0 && data.quotedPriceNgn <= 1000000000)) &&
+        isOptionalString(data.get('businessQuoteNotes', null), 1000) &&
+        isOptionalString(data.get('quotedAt', null), 64) &&
         isNonEmptyString(data.createdAt, 64) &&
         isNonEmptyString(data.updatedAt, 64);
     }
@@ -214,6 +222,8 @@ service cloud.firestore {
         isSignedIn() &&
         request.resource.data.clientUid == request.auth.uid &&
         request.resource.data.status == 'new' &&
+        request.resource.data.get('quotedPriceNgn', null) == null &&
+        request.resource.data.get('generatedDesignImageUrl', null) == null &&
         isValidStoreRequestDoc(request.resource.data, requestId) &&
         exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)) &&
         exists(/databases/$(database)/documents/scans/$(request.resource.data.scanId)) &&
@@ -221,7 +231,15 @@ service cloud.firestore {
       allow update: if isValidId(requestId) &&
         isSignedIn() &&
         resource.data.businessId == request.auth.uid &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        request.resource.data.businessId == resource.data.businessId &&
+        request.resource.data.clientUid == resource.data.clientUid &&
+        request.resource.data.scanId == resource.data.scanId &&
+        request.resource.data.requestId == resource.data.requestId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'updatedAt', 'materialPreviews', 'generatedDesignImageUrl',
+          'quotedPriceNgn', 'businessQuoteNotes', 'quotedAt'
+        ]) &&
         isValidStoreRequestDoc(request.resource.data, requestId);
       allow delete: if isValidId(requestId) &&
         isSignedIn() &&

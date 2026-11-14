@@ -11,7 +11,9 @@ import {
   ChevronRight,
   Clock,
   Edit3,
+  ImagePlus,
   Layers,
+  Loader2,
   LogOut,
   Mail,
   MapPin,
@@ -19,7 +21,9 @@ import {
   Ruler,
   Sparkles,
   Store,
+  Upload,
   UserCheck,
+  Wand2,
   X,
 } from 'lucide-react';
 import {
@@ -29,26 +33,54 @@ import {
   RegisteredBusiness,
   StoreClientRequest,
   StoreRequestStatus,
+  UploadedMaterialItem,
 } from '../types/spaceScan';
 import {
   FIREBASE_AUTH_SETTINGS_URL,
   FIREBASE_PROJECT_ID,
   getMyBusinessProfile,
   getUserAccountType,
+  listRegisteredBusinesses,
   saveBusinessProfile,
+  sendBusinessDesignQuote,
   signInCustomerWithGoogle,
   signOutCustomer,
   subscribeAuthState,
+  subscribeMyCustomerRequests,
   subscribeMyStoreRequests,
   updateStoreRequestStatus,
 } from '../services/firebaseService';
+import {
+  formatNaira,
+  processGalleryMaterialFile,
+  renderPlacedRoomComposite,
+  requestAiSpatialPlacement,
+} from '../services/placeVisualizerService';
 
 type PortalView = 'choose' | 'client-home' | 'business-form' | 'business-home';
 type DeckFilter = 'active' | 'new' | 'archived';
 
 export interface OpenAuthDetail {
   preferredView?: 'choose' | 'business-home';
+  focusRequestId?: string;
   onClientSignedIn?: () => void;
+}
+
+declare global {
+  interface Window {
+    __noorPortalData?: {
+      businesses: RegisteredBusiness[];
+      customerRequests: StoreClientRequest[];
+    };
+  }
+}
+
+function normalizeCustomerName(name?: string): string {
+  const trimmed = (name || '').trim();
+  if (!trimmed) return 'Customer';
+  return trimmed
+    .replace(/\b(?:nuur|noor)\s+client\b/gi, 'noor Customer')
+    .replace(/\bclient\b/gi, 'Customer');
 }
 
 export const AccountAndBusinessModal: React.FC = () => {
@@ -57,7 +89,9 @@ export const AccountAndBusinessModal: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [accountType, setAccountType] = useState<AccountType>('client');
   const [businessProfile, setBusinessProfile] = useState<RegisteredBusiness | null>(null);
+  const [registeredBusinesses, setRegisteredBusinesses] = useState<RegisteredBusiness[]>([]);
   const [requests, setRequests] = useState<StoreClientRequest[]>([]);
+  const [customerRequests, setCustomerRequests] = useState<StoreClientRequest[]>([]);
   const [deckFilter, setDeckFilter] = useState<DeckFilter>('active');
   const [stackIndex, setStackIndex] = useState(0);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ areaLabel: string; dataUrl: string } | null>(null);
@@ -76,6 +110,17 @@ export const AccountAndBusinessModal: React.FC = () => {
   const [bizPhone, setBizPhone] = useState('');
   const [bizDesc, setBizDesc] = useState('');
 
+  // Business AI Space Visualization & Naira Quoting Workspace State (for active front card)
+  const [selectedRoomPhotoIdx, setSelectedRoomPhotoIdx] = useState(0);
+  const [galleryMaterials, setGalleryMaterials] = useState<UploadedMaterialItem[]>([]);
+  const [generatedPreviewUrl, setGeneratedPreviewUrl] = useState<string | null>(null);
+  const [designSummary, setDesignSummary] = useState<string | null>(null);
+  const [isGeneratingPlace, setIsGeneratingPlace] = useState(false);
+  const [priceNgnInput, setPriceNgnInput] = useState('');
+  const [quoteNotesInput, setQuoteNotesInput] = useState('');
+  const [isSendingQuote, setIsSendingQuote] = useState(false);
+  const [quoteSavedBanner, setQuoteSavedBanner] = useState<string | null>(null);
+
   const populateFormFromBusiness = useCallback((biz: RegisteredBusiness | null, u: User | null) => {
     setBizName(biz?.businessName || '');
     setBizCategory(biz?.category || BUSINESS_CATEGORIES[0]);
@@ -90,7 +135,20 @@ export const AccountAndBusinessModal: React.FC = () => {
     [requests]
   );
 
-  // Keep #account-portal-btn in #nav updated with account mode & unread client request badge
+  const customerQuoteBadgeCount = useMemo(
+    () => customerRequests.filter((r) => r.status === 'quoted').length,
+    [customerRequests]
+  );
+
+  // Sync Businesses + Customer/Business Requests to top Search Bar
+  useEffect(() => {
+    window.__noorPortalData = {
+      businesses: registeredBusinesses,
+      customerRequests: accountType === 'business' ? requests : customerRequests,
+    };
+  }, [registeredBusinesses, accountType, requests, customerRequests]);
+
+  // Keep #account-portal-btn in #nav updated with Business/Customer name & working notification badge
   useEffect(() => {
     const btn = document.getElementById('account-portal-btn');
     if (!btn) return;
@@ -111,7 +169,7 @@ export const AccountAndBusinessModal: React.FC = () => {
       if (labelEl) {
         labelEl.textContent = businessProfile?.businessName
           ? businessProfile.businessName
-          : 'nuur Business';
+          : user.displayName || 'Business';
       }
       btn.setAttribute('data-mode', 'business');
       if (badgeEl) {
@@ -124,15 +182,21 @@ export const AccountAndBusinessModal: React.FC = () => {
         }
       }
     } else {
-      const shortName = user.displayName ? user.displayName.split(' ')[0] : 'nuur';
-      if (labelEl) labelEl.textContent = `nuur · ${shortName}`;
+      const customerName =
+        user.displayName || (user.email ? user.email.split('@')[0] : 'Customer');
+      if (labelEl) labelEl.textContent = customerName;
       btn.setAttribute('data-mode', 'client');
       if (badgeEl) {
-        badgeEl.textContent = '';
-        badgeEl.style.display = 'none';
+        if (customerQuoteBadgeCount > 0) {
+          badgeEl.textContent = String(customerQuoteBadgeCount);
+          badgeEl.style.display = 'inline-flex';
+        } else {
+          badgeEl.textContent = '';
+          badgeEl.style.display = 'none';
+        }
       }
     }
-  }, [user, accountType, businessProfile, unreadNewCount]);
+  }, [user, accountType, businessProfile, unreadNewCount, customerQuoteBadgeCount]);
 
   // Subscribe to Firebase auth state and load accountType / businessProfile
   useEffect(() => {
@@ -141,6 +205,7 @@ export const AccountAndBusinessModal: React.FC = () => {
       if (!u) {
         setAccountType('client');
         setBusinessProfile(null);
+        setRegisteredBusinesses([]);
         setRequests([]);
         return;
       }
@@ -150,14 +215,26 @@ export const AccountAndBusinessModal: React.FC = () => {
         const biz = await getMyBusinessProfile(u.uid);
         setBusinessProfile(biz);
         populateFormFromBusiness(biz, u);
+        listRegisteredBusinesses()
+          .then((list) => setRegisteredBusinesses(list))
+          .catch(() => {});
       } catch {
         // fallback cleanly
       }
     });
-    return () => unsub();
+    const onBizUpdated = () => {
+      listRegisteredBusinesses()
+        .then((list) => setRegisteredBusinesses(list))
+        .catch(() => {});
+    };
+    window.addEventListener('nuur:businesses-updated', onBizUpdated);
+    return () => {
+      unsub();
+      window.removeEventListener('nuur:businesses-updated', onBizUpdated);
+    };
   }, [populateFormFromBusiness]);
 
-  // Real-time subscription to Store Client Requests when signed in as a registered business
+  // Real-time subscription to Store Customer Requests when signed in as a registered business
   useEffect(() => {
     if (!user || !businessProfile) {
       setRequests([]);
@@ -170,6 +247,18 @@ export const AccountAndBusinessModal: React.FC = () => {
     return () => unsub();
   }, [user, businessProfile]);
 
+  // Real-time subscription to Customer's own sent store requests & incoming Naira quotes/visualizations
+  useEffect(() => {
+    if (!user) {
+      setCustomerRequests([]);
+      return;
+    }
+    const unsub = subscribeMyCustomerRequests(user.uid, (list) => {
+      setCustomerRequests(list);
+    });
+    return () => unsub();
+  }, [user]);
+
   // Listen for clicks on #account-portal-btn and custom window event 'nuur:open-auth'
   useEffect(() => {
     const openPortal = (detail?: OpenAuthDetail) => {
@@ -181,14 +270,21 @@ export const AccountAndBusinessModal: React.FC = () => {
         setPendingClientCallback(null);
       }
 
-      if (detail?.preferredView === 'business-home' && user && accountType === 'business') {
+      if (detail?.focusRequestId && user && accountType === 'business') {
+        const idx = requests.findIndex((r) => r.requestId === detail.focusRequestId);
+        if (idx >= 0) {
+          setDeckFilter(requests[idx].status === 'archived' ? 'archived' : 'active');
+          setStackIndex(idx);
+        }
+        setView(businessProfile ? 'business-home' : 'business-form');
+      } else if (detail?.preferredView === 'business-home' && user && accountType === 'business') {
         setView(businessProfile ? 'business-home' : 'business-form');
       } else if (detail?.onClientSignedIn) {
         setView('choose');
       } else if (user && accountType === 'business') {
         setView(businessProfile ? 'business-home' : 'business-form');
       } else if (user && accountType === 'client') {
-        setView('choose');
+        setView('client-home');
       } else {
         setView('choose');
       }
@@ -213,7 +309,7 @@ export const AccountAndBusinessModal: React.FC = () => {
       if (navBtn) navBtn.removeEventListener('click', onNavBtnClick);
       window.removeEventListener('nuur:open-auth', onCustomOpen);
     };
-  }, [user, accountType, businessProfile]);
+  }, [user, accountType, businessProfile, requests]);
 
   // Escape key support
   useEffect(() => {
@@ -325,6 +421,36 @@ export const AccountAndBusinessModal: React.FC = () => {
     return rotated.slice(0, Math.min(4, rotated.length));
   }, [filteredRequests, safeStackIndex]);
 
+  const activeFrontRequest = visibleStackCards[0] ?? null;
+
+  // Hydrate staging workspace when switching active front card
+  useEffect(() => {
+    setSelectedRoomPhotoIdx(0);
+    setDesignSummary(null);
+    setQuoteSavedBanner(null);
+    if (!activeFrontRequest) {
+      setGalleryMaterials([]);
+      setGeneratedPreviewUrl(null);
+      setPriceNgnInput('');
+      setQuoteNotesInput('');
+      return;
+    }
+    setGalleryMaterials(
+      (activeFrontRequest.materialPreviews || []).map((m, idx) => ({
+        materialId: `saved_${activeFrontRequest.requestId}_${idx}`,
+        label: m.label,
+        dataUrl: m.dataUrl,
+      }))
+    );
+    setGeneratedPreviewUrl(activeFrontRequest.generatedDesignImageUrl || null);
+    setPriceNgnInput(
+      typeof activeFrontRequest.quotedPriceNgn === 'number'
+        ? String(activeFrontRequest.quotedPriceNgn)
+        : ''
+    );
+    setQuoteNotesInput(activeFrontRequest.businessQuoteNotes || '');
+  }, [activeFrontRequest?.requestId]);
+
   const handleCycleCard = (dir: 1 | -1) => {
     if (filteredRequests.length <= 1) return;
     setStackIndex((prev) => (prev + dir + filteredRequests.length) % filteredRequests.length);
@@ -338,6 +464,119 @@ export const AccountAndBusinessModal: React.FC = () => {
     }
   };
 
+  const handleGalleryFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    setErrorMsg(null);
+    setQuoteSavedBanner(null);
+    const remainingSlots = Math.max(0, 4 - galleryMaterials.length);
+    if (remainingSlots === 0) {
+      setErrorMsg('You can attach up to 4 Gallery items per visualization.');
+      return;
+    }
+
+    try {
+      const processed = await Promise.all(
+        files.slice(0, remainingSlots).map((file) => processGalleryMaterialFile(file))
+      );
+      setGalleryMaterials((prev) => [...prev, ...processed].slice(0, 4));
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to read selected gallery image(s).'
+      );
+    }
+  };
+
+  const handleMaterialLabelChange = (materialId: string, label: string) => {
+    setGalleryMaterials((prev) =>
+      prev.map((m) => (m.materialId === materialId ? { ...m, label } : m))
+    );
+  };
+
+  const handleRemoveMaterial = (materialId: string) => {
+    setGalleryMaterials((prev) => prev.filter((m) => m.materialId !== materialId));
+  };
+
+  const handleGenerateCustomerPlaceWithItems = async (req: StoreClientRequest) => {
+    const roomPhoto = req.photoPreviews?.[selectedRoomPhotoIdx] || req.photoPreviews?.[0];
+    if (!roomPhoto) {
+      setErrorMsg('This Customer request does not include a captured room photo to stage into.');
+      return;
+    }
+    if (galleryMaterials.length === 0) {
+      setErrorMsg('Please upload at least 1 item from your Gallery first (e.g. kitchenware or flask).');
+      return;
+    }
+
+    setErrorMsg(null);
+    setQuoteSavedBanner(null);
+    setIsGeneratingPlace(true);
+    try {
+      const aiPlan = await requestAiSpatialPlacement({
+        roomPhotoDataUrl: roomPhoto.dataUrl,
+        roomType: req.roomType,
+        lengthM: req.lengthM,
+        widthM: req.widthM,
+        items: galleryMaterials,
+      });
+
+      const compositeDataUrl = await renderPlacedRoomComposite({
+        roomPhotoDataUrl: roomPhoto.dataUrl,
+        items: galleryMaterials,
+        placements: aiPlan.placements,
+      });
+
+      setGeneratedPreviewUrl(compositeDataUrl);
+      setDesignSummary(aiPlan.designSummary);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Failed to generate AI room placement with your uploaded items.'
+      );
+    } finally {
+      setIsGeneratingPlace(false);
+    }
+  };
+
+  const handleSendNairaQuote = async (req: StoreClientRequest) => {
+    const parsedAmount = Number(priceNgnInput.replace(/[^0-9.]/g, ''));
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setErrorMsg('Please enter a valid price in Nigerian Naira (₦).');
+      return;
+    }
+
+    const fallbackRoomPhoto =
+      req.photoPreviews?.[selectedRoomPhotoIdx]?.dataUrl || req.photoPreviews?.[0]?.dataUrl || '';
+    const imageToSend = generatedPreviewUrl || fallbackRoomPhoto;
+    if (!imageToSend) {
+      setErrorMsg('Please generate the AI place visualization first before sending your quote.');
+      return;
+    }
+
+    setErrorMsg(null);
+    setQuoteSavedBanner(null);
+    setIsSendingQuote(true);
+    try {
+      await sendBusinessDesignQuote({
+        requestId: req.requestId,
+        materials: galleryMaterials.map((m) => ({ label: m.label, dataUrl: m.dataUrl })),
+        generatedDesignImageUrl: imageToSend,
+        quotedPriceNgn: parsedAmount,
+        businessQuoteNotes: quoteNotesInput,
+      });
+      setQuoteSavedBanner(
+        `Sent AI visualization & ${formatNaira(parsedAmount)} quote to ${normalizeCustomerName(req.clientName)}.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not send quote to Customer.');
+    } finally {
+      setIsSendingQuote(false);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -345,7 +584,7 @@ export const AccountAndBusinessModal: React.FC = () => {
       className="fixed inset-0 z-[150] flex items-center justify-center bg-[#0d1130]/75 p-3 backdrop-blur-sm sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="nuur Accounts and Business Portal"
+      aria-label="noor Accounts and Business Portal"
       onClick={() => setIsOpen(false)}
     >
       <div
@@ -355,10 +594,13 @@ export const AccountAndBusinessModal: React.FC = () => {
         {/* Top Portal Chrome */}
         <div className="sticky top-0 z-30 flex items-center justify-between border-b border-[#e3dfd3] bg-white/95 px-5 py-3.5 backdrop-blur-md sm:px-7">
           <div className="flex items-center gap-3">
-            <span className="text-xl font-semibold tracking-tight text-[#141a4a]">nuur</span>
             {view === 'business-home' || view === 'business-form' ? (
               <span className="rounded-lg bg-[#141a4a] px-2.5 py-0.5 text-[11px] font-semibold text-[#f7d23a]">
                 Business
+              </span>
+            ) : view === 'client-home' ? (
+              <span className="rounded-lg bg-[#f4f2eb] px-2.5 py-0.5 text-[11px] font-semibold text-[#141a4a]">
+                Customer
               </span>
             ) : (
               <span className="rounded-lg bg-[#f4f2eb] px-2.5 py-0.5 text-[11px] font-semibold text-[#141a4a]">
@@ -368,15 +610,6 @@ export const AccountAndBusinessModal: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            {user && view !== 'choose' && (
-              <button
-                type="button"
-                onClick={() => setView('choose')}
-                className="rounded-xl border border-[#dcd8cc] bg-white px-3 py-1.5 text-xs font-semibold text-[#141a4a] hover:bg-[#f4f2eb]"
-              >
-                Switch Account
-              </button>
-            )}
             {user && (
               <button
                 type="button"
@@ -443,7 +676,7 @@ export const AccountAndBusinessModal: React.FC = () => {
             )
           )}
 
-          {/* VIEW 1: DUAL GOOGLE SIGN-IN OPTIONS (nuur Client vs nuur Business) */}
+          {/* VIEW 1: DUAL GOOGLE SIGN-IN OPTIONS (nuur Customer vs nuur Business) */}
           {view === 'choose' && (
             <div className="space-y-6">
               <div className="text-center">
@@ -451,7 +684,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                   Sign in with Google
                 </h2>
                 <p className="mt-1.5 text-sm text-[#555977]">
-                  Choose whether you are scanning a home space as a client or managing client requests as a registered store.
+                  Choose whether you are scanning a home space as a customer or managing customer requests as a registered store.
                 </p>
               </div>
 
@@ -461,7 +694,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                     <span>
                       Currently signed in as <strong>{user.displayName || user.email}</strong> (
-                      {accountType === 'business' ? 'nuur Business' : 'nuur Client'})
+                      {accountType === 'business' ? 'noor Business' : 'noor Customer'})
                     </span>
                   </div>
                   {accountType === 'business' ? (
@@ -478,14 +711,14 @@ export const AccountAndBusinessModal: React.FC = () => {
                       onClick={() => setView('client-home')}
                       className="inline-flex items-center gap-1 rounded-lg bg-[#141a4a] px-3 py-1.5 font-semibold text-white"
                     >
-                      Continue as Client <ArrowRight className="h-3.5 w-3.5" />
+                      Continue as Customer <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
               )}
 
               <div className="grid gap-5 md:grid-cols-2">
-                {/* Option 1: nuur Client */}
+                {/* Option 1: noor Customer */}
                 <div className="flex flex-col justify-between rounded-3xl border border-[#dcd8cc] bg-white p-6 shadow-sm transition hover:border-[#141a4a]">
                   <div>
                     <div className="flex items-center justify-between">
@@ -493,21 +726,21 @@ export const AccountAndBusinessModal: React.FC = () => {
                         <UserCheck className="h-6 w-6" />
                       </div>
                       <span className="rounded-lg bg-[#f4f2eb] px-2.5 py-1 text-[11px] font-semibold text-[#141a4a]">
-                        For Clients
+                        For Customers
                       </span>
                     </div>
-                    <h3 className="mt-4 text-2xl font-semibold text-[#141a4a]">nuur</h3>
+                    <h3 className="mt-4 text-2xl font-semibold text-[#141a4a]">noor</h3>
                     <p className="mt-1.5 text-xs leading-relaxed text-[#555977]">
-                      Capture your kitchen or living room using the Smart Camera, verify AI measurements, and select a store from Registered Stores to request tailored quotes.
+                      Capture your kitchen or living room using the Smart Camera, verify AI measurements, and select a store from Registered Stores to receive AI room previews &amp; Nigerian Naira (₦) quotes.
                     </p>
                     <ul className="mt-4 space-y-2 text-xs text-[#141a4a]">
                       <li className="flex items-center gap-2">
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                        Save room scans & measurements securely
+                        Save room scans &amp; measurements securely
                       </li>
                       <li className="flex items-center gap-2">
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                        Browse & pick Registered Stores after capture
+                        Browse &amp; pick Registered Stores after capture
                       </li>
                     </ul>
                   </div>
@@ -519,11 +752,11 @@ export const AccountAndBusinessModal: React.FC = () => {
                     className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#141a4a] px-5 py-3.5 text-xs font-semibold text-white transition hover:bg-[#232c75] disabled:opacity-50"
                   >
                     <GoogleMark />
-                    {authBusy === 'client' ? 'Signing in…' : 'Continue with Google as nuur Client'}
+                    {authBusy === 'client' ? 'Signing in…' : 'Continue with Google as noor Customer'}
                   </button>
                 </div>
 
-                {/* Option 2: nuur Business */}
+                {/* Option 2: noor Business */}
                 <div className="flex flex-col justify-between rounded-3xl border-2 border-[#141a4a] bg-[#141a4a] p-6 text-white shadow-lg">
                   <div>
                     <div className="flex items-center justify-between">
@@ -531,23 +764,23 @@ export const AccountAndBusinessModal: React.FC = () => {
                         <Store className="h-6 w-6" />
                       </div>
                       <span className="rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-[#f7d23a]">
-                        For Stores & Businesses
+                        For Stores &amp; Businesses
                       </span>
                     </div>
                     <h3 className="mt-4 text-2xl font-semibold text-white">
-                      nuur <span className="text-[#f7d23a]">Business</span>
+                      noor <span className="text-[#f7d23a]">Business</span>
                     </h3>
                     <p className="mt-1.5 text-xs leading-relaxed text-white/80">
-                      Sign in with Google, register your store profile to appear inside Registered Stores, and receive live client room scan requests on interactive card stacks.
+                      Sign in with Google, register your store profile to appear inside Registered Stores, upload items from your Gallery, generate AI room previews for Customers, and quote in Naira (₦).
                     </p>
                     <ul className="mt-4 space-y-2 text-xs text-white/90">
                       <li className="flex items-center gap-2">
                         <Sparkles className="h-3.5 w-3.5 text-[#f7d23a]" />
-                        Appear in Registered Stores right after client scans
+                        Appear in Registered Stores right after customer scans
                       </li>
                       <li className="flex items-center gap-2">
                         <Bell className="h-3.5 w-3.5 text-[#f7d23a]" />
-                        Real-time notification card stacks with photos & dimensions
+                        Stage your Gallery items into Customer spaces with AI &amp; quote in ₦
                       </li>
                     </ul>
                   </div>
@@ -561,56 +794,172 @@ export const AccountAndBusinessModal: React.FC = () => {
                     <GoogleMark />
                     {authBusy === 'business'
                       ? 'Opening Business Portal…'
-                      : 'Continue with Google as nuur Business'}
+                      : 'Continue with Google as noor Business'}
                   </button>
                 </div>
               </div>
             </div>
           )}
 
-          {/* VIEW 2: CLIENT ACCOUNT HOME */}
+          {/* VIEW 2: CUSTOMER ACCOUNT HOME */}
           {view === 'client-home' && user && (
-            <div className="mx-auto max-w-xl rounded-3xl border border-[#e3dfd3] bg-white p-6 shadow-sm">
-              <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#141a4a] text-[#f7d23a]">
-                  <UserCheck className="h-6 w-6" />
-                </div>
-                <div>
-                  <div className="text-xs font-semibold uppercase tracking-wider text-[#3a49c9]">
-                    nuur Client Account
+            <div className="mx-auto max-w-2xl space-y-5">
+              <div className="rounded-3xl border border-[#e3dfd3] bg-white p-6 shadow-sm">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#141a4a] text-[#f7d23a]">
+                    <UserCheck className="h-6 w-6" />
                   </div>
-                  <h3 className="text-lg font-semibold text-[#141a4a]">
-                    {user.displayName || 'nuur Customer'}
-                  </h3>
-                  <div className="text-xs text-[#555977]">{user.email}</div>
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-[#3a49c9]">
+                      noor Customer Account
+                    </div>
+                    <h3 className="text-lg font-semibold text-[#141a4a]">
+                      {user.displayName || 'noor Customer'}
+                    </h3>
+                    <div className="text-xs text-[#555977]">{user.email}</div>
+                  </div>
+                </div>
+
+                <p className="mt-4 text-xs leading-relaxed text-[#555977]">
+                  Your account is ready. Open the Smart Camera to scan your room, inspect your 2D floor plan, and select any Registered Store to receive AI room previews &amp; quotes in Nigerian Naira (₦).
+                </p>
+
+                <div className="mt-5 flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsOpen(false);
+                      const fab = document.getElementById('smart-cam-fab');
+                      if (fab) fab.click();
+                    }}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#141a4a] px-4 py-3 text-xs font-semibold text-white hover:bg-[#232c75]"
+                  >
+                    <Camera className="h-4 w-4 text-[#f7d23a]" />
+                    Open Smart Camera
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleGoogleSignInOption('business')}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#141a4a] px-4 py-3 text-xs font-semibold text-[#141a4a] hover:bg-[#faf8f2]"
+                  >
+                    <Store className="h-4 w-4" />
+                    Switch to noor Business
+                  </button>
                 </div>
               </div>
 
-              <p className="mt-4 text-xs leading-relaxed text-[#555977]">
-                Your account is ready. Open the Smart Camera to scan your room, inspect your 2D floor plan, and select any Registered Store to send your request.
-              </p>
+              {/* Customer Sent Store Requests & Incoming Business AI Visualizations + Naira Quotes */}
+              <div className="rounded-3xl border border-[#e3dfd3] bg-white p-6 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-semibold text-[#141a4a]">
+                    Your Store Requests &amp; AI Quotes ({customerRequests.length})
+                  </h4>
+                  <span className="text-[11px] font-semibold text-[#3a49c9]">
+                    Nigerian Naira (₦)
+                  </span>
+                </div>
 
-              <div className="mt-5 flex flex-wrap gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsOpen(false);
-                    const fab = document.getElementById('smart-cam-fab');
-                    if (fab) fab.click();
-                  }}
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#141a4a] px-4 py-3 text-xs font-semibold text-white hover:bg-[#232c75]"
-                >
-                  <Camera className="h-4 w-4 text-[#f7d23a]" />
-                  Open Smart Camera
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleGoogleSignInOption('business')}
-                  className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#141a4a] px-4 py-3 text-xs font-semibold text-[#141a4a] hover:bg-[#faf8f2]"
-                >
-                  <Store className="h-4 w-4" />
-                  Switch to nuur Business
-                </button>
+                {customerRequests.length === 0 ? (
+                  <p className="mt-3 text-xs text-[#555977]">
+                    No store requests yet. Scan a room with Smart Camera and select a Registered Store to receive an AI-staged visualization and price quote in ₦.
+                  </p>
+                ) : (
+                  <div className="mt-4 space-y-4">
+                    {customerRequests.map((req) => (
+                      <div
+                        key={req.requestId}
+                        className="rounded-2xl border border-[#dcd8cc] bg-[#faf8f2] p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-semibold text-[#141a4a]">
+                              {req.businessName}
+                            </div>
+                            <div className="text-[11px] text-[#555977]">
+                              {req.roomType} · {req.lengthM.toFixed(2)}m &times; {req.widthM.toFixed(2)}m ({req.floorAreaSqM.toFixed(2)} m&sup2;)
+                            </div>
+                          </div>
+                          <span
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                              req.status === 'quoted'
+                                ? 'bg-emerald-100 text-emerald-900'
+                                : 'bg-[#f4f2eb] text-[#141a4a]'
+                            }`}
+                          >
+                            {req.status === 'quoted' ? 'QUOTED IN ₦' : req.status.toUpperCase()}
+                          </span>
+                        </div>
+
+                        {(req.generatedDesignImageUrl || typeof req.quotedPriceNgn === 'number') && (
+                          <div className="mt-3 space-y-3 rounded-2xl border border-emerald-200 bg-white p-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#141a4a]">
+                                <Sparkles className="h-3.5 w-3.5 text-[#eab32e]" />
+                                Store AI Visualization of Your Space
+                              </span>
+                              {typeof req.quotedPriceNgn === 'number' && (
+                                <span className="rounded-xl bg-[#141a4a] px-3 py-1 text-sm font-bold text-[#f7d23a]">
+                                  {formatNaira(req.quotedPriceNgn)}
+                                </span>
+                              )}
+                            </div>
+
+                            {req.generatedDesignImageUrl && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setZoomedPhoto({
+                                    areaLabel: `${req.businessName} · AI Design (${formatNaira(req.quotedPriceNgn)})`,
+                                    dataUrl: req.generatedDesignImageUrl!,
+                                  })
+                                }
+                                className="block w-full overflow-hidden rounded-xl border border-[#dcd8cc]"
+                              >
+                                <img
+                                  src={req.generatedDesignImageUrl}
+                                  alt={`AI staged ${req.roomType}`}
+                                  className="max-h-56 w-full object-cover"
+                                />
+                              </button>
+                            )}
+
+                            {req.materialPreviews && req.materialPreviews.length > 0 && (
+                              <div>
+                                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#555977]">
+                                  Included Store Items
+                                </div>
+                                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                  {req.materialPreviews.map((m, idx) => (
+                                    <div
+                                      key={`${req.requestId}_mat_${idx}`}
+                                      className="overflow-hidden rounded-xl border border-[#e3dfd3] bg-[#faf8f2]"
+                                    >
+                                      <img
+                                        src={m.dataUrl}
+                                        alt={m.label}
+                                        className="h-14 w-full object-cover"
+                                      />
+                                      <div className="truncate px-1.5 py-1 text-[10px] font-semibold text-[#141a4a]">
+                                        {m.label}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {req.businessQuoteNotes && (
+                              <div className="rounded-xl bg-[#faf8f2] px-3 py-2 text-xs text-[#141a4a]">
+                                <span className="font-semibold">Store Note: </span>
+                                {req.businessQuoteNotes}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -624,16 +973,16 @@ export const AccountAndBusinessModal: React.FC = () => {
                 </div>
                 <div>
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[#3a49c9]">
-                    nuur Business Onboarding
+                    noor Business Onboarding
                   </span>
                   <h2 className="text-xl font-semibold text-[#141a4a]">
-                    {businessProfile ? 'Update Store Profile' : 'Register Your Store on nuur'}
+                    {businessProfile ? 'Update Store Profile' : 'Register Your Store on noor'}
                   </h2>
                 </div>
               </div>
 
               <p className="mt-2 text-xs text-[#555977]">
-                Complete this form so clients who capture room scans can select your store from Registered Stores and appear directly on your Home card stack.
+                Complete this form so customers who capture room scans can select your store from Registered Stores and appear directly on your Home card stack.
               </p>
 
               <form onSubmit={handleSaveBusinessForm} className="mt-5 space-y-4">
@@ -771,7 +1120,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                       {unreadNewCount > 0 && (
                         <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-2.5 py-1 text-[11px] font-semibold text-[#141a4a]">
                           <Bell className="h-3.5 w-3.5 animate-pulse" />
-                          {unreadNewCount} New Client {unreadNewCount === 1 ? 'Notification' : 'Notifications'}
+                          {unreadNewCount} New Customer {unreadNewCount === 1 ? 'Notification' : 'Notifications'}
                         </span>
                       )}
                     </div>
@@ -859,7 +1208,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                       type="button"
                       onClick={() => handleCycleCard(-1)}
                       disabled={filteredRequests.length <= 1}
-                      aria-label="Previous client card"
+                      aria-label="Previous customer card"
                       className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd8cc] bg-white text-[#141a4a] hover:bg-[#f4f2eb] disabled:opacity-40"
                     >
                       <ChevronLeft className="h-4 w-4" />
@@ -868,7 +1217,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                       type="button"
                       onClick={() => handleCycleCard(1)}
                       disabled={filteredRequests.length <= 1}
-                      aria-label="Next client card"
+                      aria-label="Next customer card"
                       className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd8cc] bg-white text-[#141a4a] hover:bg-[#f4f2eb] disabled:opacity-40"
                     >
                       <ChevronRight className="h-4 w-4" />
@@ -877,7 +1226,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                 )}
               </div>
 
-              {/* INTERACTIVE CARD STACK OF CLIENT REQUEST NOTIFICATIONS */}
+              {/* INTERACTIVE CARD STACK OF CUSTOMER REQUEST NOTIFICATIONS */}
               {filteredRequests.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-[#cbc5b6] bg-white p-10 text-center">
                   <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f4f2eb] text-[#141a4a]">
@@ -886,10 +1235,10 @@ export const AccountAndBusinessModal: React.FC = () => {
                   <h3 className="mt-4 text-lg font-semibold text-[#141a4a]">
                     {deckFilter === 'archived'
                       ? 'No Archived Request Cards'
-                      : 'Waiting for Client Room Scan Requests'}
+                      : 'Waiting for Customer Room Scan Requests'}
                   </h3>
                   <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#555977]">
-                    {businessProfile.businessName} is live inside Registered Stores. Whenever a client scans their room with the Smart Camera and selects your store, their notification card will appear right here on your stack.
+                    {businessProfile.businessName} is live inside Registered Stores. Whenever a customer scans their room with the Smart Camera and selects your store, their notification card will appear right here on your stack.
                   </p>
                 </div>
               ) : (
@@ -938,11 +1287,14 @@ export const AccountAndBusinessModal: React.FC = () => {
                               <div className="flex items-center gap-2">
                                 {req.status === 'new' ? (
                                   <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#f7d23a] px-2.5 py-1 text-[11px] font-semibold text-[#141a4a]">
-                                    <Bell className="h-3.5 w-3.5" /> NEW CLIENT REQUEST
+                                    <Bell className="h-3.5 w-3.5" /> NEW CUSTOMER REQUEST
                                   </span>
                                 ) : req.status === 'quoted' ? (
                                   <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-900">
                                     <CheckCircle2 className="h-3.5 w-3.5" /> QUOTED
+                                    {typeof req.quotedPriceNgn === 'number'
+                                      ? ` · ${formatNaira(req.quotedPriceNgn)}`
+                                      : ''}
                                   </span>
                                 ) : req.status === 'reviewed' ? (
                                   <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-[#141a4a]">
@@ -964,11 +1316,11 @@ export const AccountAndBusinessModal: React.FC = () => {
                               </span>
                             </div>
 
-                            {/* Client Info & Selected Package */}
+                            {/* Customer Info & Selected Package */}
                             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#faf8f2] px-4 py-3">
                               <div>
                                 <div className="text-sm font-semibold text-[#141a4a]">
-                                  {req.clientName}
+                                  {normalizeCustomerName(req.clientName)}
                                 </div>
                                 <div className="text-xs text-[#555977]">{req.clientEmail}</div>
                               </div>
@@ -1010,7 +1362,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                               </div>
                             </div>
 
-                            {/* Confidence + Client Captured Room Images */}
+                            {/* Confidence + Customer Captured Room Images */}
                             {req.photoPreviews && req.photoPreviews.length > 0 && (
                               <div className="mt-4">
                                 <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-[#555977]">
@@ -1029,7 +1381,11 @@ export const AccountAndBusinessModal: React.FC = () => {
                                         ev.stopPropagation();
                                         setZoomedPhoto(p);
                                       }}
-                                      className="group relative overflow-hidden rounded-xl border border-[#dcd8cc] bg-[#faf8f2] text-left"
+                                      className={`group relative overflow-hidden rounded-xl border bg-[#faf8f2] text-left ${
+                                        isFront && idx === selectedRoomPhotoIdx
+                                          ? 'border-2 border-[#141a4a]'
+                                          : 'border-[#dcd8cc]'
+                                      }`}
                                     >
                                       <img
                                         src={p.dataUrl}
@@ -1048,8 +1404,239 @@ export const AccountAndBusinessModal: React.FC = () => {
                             {/* Notes */}
                             {req.notes && (
                               <div className="mt-4 rounded-xl border border-[#e3dfd3] bg-[#faf8f2] px-3.5 py-2.5 text-xs text-[#141a4a]">
-                                <span className="font-semibold">Client Note: </span>
+                                <span className="font-semibold">Customer Note: </span>
                                 {req.notes}
+                              </div>
+                            )}
+
+                            {/* AI SPACE STAGING WITH GALLERY ITEMS + NIGERIAN NAIRA QUOTE (FRONT CARD) */}
+                            {isFront && (
+                              <div
+                                className="mt-4 space-y-3 rounded-2xl border border-[#dcd8cc] bg-[#faf8f2] p-4"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#141a4a] text-[#f7d23a]">
+                                      <Wand2 className="h-3.5 w-3.5" />
+                                    </div>
+                                    <div>
+                                      <div className="text-xs font-semibold text-[#141a4a]">
+                                        Upload Gallery Items &amp; Generate Customer&apos;s Space
+                                      </div>
+                                      <div className="text-[10px] text-[#555977]">
+                                        Attach available cookware, flasks or items from your Gallery, let AI place them in the Customer&apos;s room, and quote in ₦.
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Step 1: Choose Customer Room Photo if multiple */}
+                                {req.photoPreviews && req.photoPreviews.length > 1 && (
+                                  <div>
+                                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#555977]">
+                                      1. Target Customer Space Photo
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {req.photoPreviews.map((p, idx) => (
+                                        <button
+                                          key={`${req.requestId}_target_${idx}`}
+                                          type="button"
+                                          onClick={() => setSelectedRoomPhotoIdx(idx)}
+                                          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                                            idx === selectedRoomPhotoIdx
+                                              ? 'bg-[#141a4a] text-[#f7d23a]'
+                                              : 'border border-[#dcd8cc] bg-white text-[#141a4a]'
+                                          }`}
+                                        >
+                                          {p.areaLabel}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* Step 2: Upload Materials from Gallery */}
+                                <div>
+                                  <div className="mb-1.5 flex items-center justify-between">
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#555977]">
+                                      Available Store Items from Gallery ({galleryMaterials.length}/4)
+                                    </span>
+                                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-[11px] font-semibold text-[#141a4a] shadow-sm ring-1 ring-[#dcd8cc] hover:bg-[#f4f2eb]">
+                                      <ImagePlus className="h-3.5 w-3.5 text-[#3a49c9]" />
+                                      Upload from Gallery
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        multiple
+                                        onChange={handleGalleryFilesChange}
+                                        className="hidden"
+                                      />
+                                    </label>
+                                  </div>
+
+                                  {galleryMaterials.length > 0 && (
+                                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                      {galleryMaterials.map((mat) => (
+                                        <div
+                                          key={mat.materialId}
+                                          className="relative rounded-xl border border-[#dcd8cc] bg-white p-1.5"
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() => handleRemoveMaterial(mat.materialId)}
+                                            aria-label="Remove item"
+                                            className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#141a4a]/85 text-white hover:bg-red-600"
+                                          >
+                                            <X className="h-3 w-3" />
+                                          </button>
+                                          <img
+                                            src={mat.dataUrl}
+                                            alt={mat.label}
+                                            className="h-16 w-full rounded-lg object-cover"
+                                          />
+                                          <input
+                                            type="text"
+                                            maxLength={60}
+                                            value={mat.label}
+                                            onChange={(e) =>
+                                              handleMaterialLabelChange(mat.materialId, e.target.value)
+                                            }
+                                            placeholder="Item name (e.g. Flask)"
+                                            className="mt-1 w-full rounded-md border border-[#e3dfd3] bg-[#faf8f2] px-1.5 py-1 text-[10px] font-semibold text-[#141a4a] outline-none focus:border-[#141a4a]"
+                                          />
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Step 3: Generate AI Space with Uploaded Items */}
+                                <button
+                                  type="button"
+                                  disabled={
+                                    isGeneratingPlace ||
+                                    galleryMaterials.length === 0 ||
+                                    !req.photoPreviews ||
+                                    req.photoPreviews.length === 0
+                                  }
+                                  onClick={() => handleGenerateCustomerPlaceWithItems(req)}
+                                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#141a4a] px-4 py-2.5 text-xs font-semibold text-[#f7d23a] shadow-sm transition hover:bg-[#232c75] disabled:cursor-not-allowed disabled:opacity-45"
+                                >
+                                  {isGeneratingPlace ? (
+                                    <>
+                                      <Loader2 className="h-4 w-4 animate-spin" />
+                                      AI Generating Customer&apos;s Place with Items…
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Sparkles className="h-4 w-4" />
+                                      {generatedPreviewUrl
+                                        ? 'Regenerate Customer Place with Items (AI)'
+                                        : 'Generate Customer Place with Items (AI)'}
+                                    </>
+                                  )}
+                                </button>
+
+                                {/* Generated AI Preview Result */}
+                                {generatedPreviewUrl && (
+                                  <div className="space-y-2 rounded-xl border border-[#dcd8cc] bg-white p-2.5">
+                                    <div className="flex items-center justify-between text-[11px] font-semibold text-[#141a4a]">
+                                      <span>AI Generated Customer Space Preview</span>
+                                      <span className="text-[10px] text-emerald-700">
+                                        Tap image to zoom
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setZoomedPhoto({
+                                          areaLabel: `${normalizeCustomerName(req.clientName)} · AI Staged ${req.roomType}`,
+                                          dataUrl: generatedPreviewUrl,
+                                        })
+                                      }
+                                      className="block w-full overflow-hidden rounded-lg border border-[#e3dfd3]"
+                                    >
+                                      <img
+                                        src={generatedPreviewUrl}
+                                        alt="AI staged customer room"
+                                        className="max-h-56 w-full object-cover"
+                                      />
+                                    </button>
+                                    {designSummary && (
+                                      <p className="text-[11px] leading-relaxed text-[#555977]">
+                                        {designSummary}
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
+
+                                {/* Step 4: Write Price in Nigerian Naira (₦) + Send Quote */}
+                                <div className="grid gap-2.5 pt-1 sm:grid-cols-2">
+                                  <div>
+                                    <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[#555977]">
+                                      Price in Nigerian Naira (₦) *
+                                    </label>
+                                    <div className="flex items-center rounded-xl border border-[#dcd8cc] bg-white px-3 py-2 focus-within:border-[#141a4a]">
+                                      <span className="mr-1.5 text-sm font-bold text-[#141a4a]">
+                                        ₦
+                                      </span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        step={500}
+                                        placeholder="e.g. 285000"
+                                        value={priceNgnInput}
+                                        onChange={(e) => setPriceNgnInput(e.target.value)}
+                                        className="w-full bg-transparent text-xs font-semibold text-[#141a4a] outline-none"
+                                      />
+                                    </div>
+                                    {Number(priceNgnInput) > 0 && (
+                                      <div className="mt-1 text-[10px] font-semibold text-[#3a49c9]">
+                                        Formatted: {formatNaira(Number(priceNgnInput))}
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div>
+                                    <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[#555977]">
+                                      Message / Item Breakdown for Customer
+                                    </label>
+                                    <input
+                                      type="text"
+                                      maxLength={500}
+                                      placeholder="e.g. Includes 3-piece stainless flask & cookware set"
+                                      value={quoteNotesInput}
+                                      onChange={(e) => setQuoteNotesInput(e.target.value)}
+                                      className="w-full rounded-xl border border-[#dcd8cc] bg-white px-3 py-2 text-xs text-[#141a4a] outline-none focus:border-[#141a4a]"
+                                    />
+                                  </div>
+                                </div>
+
+                                {quoteSavedBanner && (
+                                  <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
+                                    {quoteSavedBanner}
+                                  </div>
+                                )}
+
+                                <button
+                                  type="button"
+                                  disabled={isSendingQuote || !priceNgnInput.trim()}
+                                  onClick={() => handleSendNairaQuote(req)}
+                                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45"
+                                >
+                                  {isSendingQuote ? (
+                                    <>
+                                      <Loader2 className="h-4 w-4 animate-spin" />
+                                      Sending AI Design &amp; Quote…
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Upload className="h-4 w-4" />
+                                      Send AI Design &amp; ₦ Quote to Customer
+                                    </>
+                                  )}
+                                </button>
                               </div>
                             )}
 
@@ -1119,7 +1706,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                           {req.status === 'new' && (
                             <span className="h-2 w-2 rounded-full bg-emerald-400" />
                           )}
-                          <span>{req.clientName}</span>
+                          <span>{normalizeCustomerName(req.clientName)}</span>
                           <span className="opacity-70">· {req.roomType}</span>
                         </button>
                       ))}

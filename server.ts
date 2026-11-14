@@ -269,6 +269,140 @@ async function createApp() {
     }
   });
 
+  app.post('/api/business/visualize-place', async (req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY;
+    const body = (req.body || {}) as {
+      roomPhotoDataUrl?: string;
+      roomType?: string;
+      lengthM?: number;
+      widthM?: number;
+      items?: Array<{ label?: string; dataUrl?: string }>;
+    };
+
+    const roomPhoto = extractBase64Jpeg(body.roomPhotoDataUrl || '');
+    const items = Array.isArray(body.items) ? body.items.slice(0, 4) : [];
+    const parsedItems = items
+      .map((item, index) => ({
+        index,
+        label: (item.label || `Item ${index + 1}`).slice(0, 80),
+        parsed: extractBase64Jpeg(item.dataUrl || ''),
+      }))
+      .filter((x): x is { index: number; label: string; parsed: { mimeType: string; data: string } } => x.parsed !== null);
+
+    if (!roomPhoto || parsedItems.length === 0) {
+      res.status(400).json({ error: 'Customer room photo and at least one Gallery item photo are required.' });
+      return;
+    }
+
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({ error: 'AI spatial visualization service is not configured.' });
+      return;
+    }
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      const parts: Array<{ inlineData: { mimeType: string; data: string } } | { text: string }> = [
+        {
+          text: [
+            'You are an interior & kitchen spatial staging computer-vision planner for NUUR.',
+            `Image #0 is the Customer's actual ${body.roomType || 'room'} photo (approx ${body.lengthM || 4}m x ${body.widthM || 3.5}m).`,
+            'The subsequent images are items uploaded from the Business Gallery (such as kitchenware, flasks, cookware, pots, lighting, or cushions).',
+            'Your task: determine the most natural, physically grounded surfaces inside Image #0 (countertop, kitchen island, table, shelf, floor zone, or wall table) to place each Gallery item so they look staged inside the Customer space without overlapping awkwardly or floating in mid-air.',
+            'Return normalized center coordinates targetX (0.12 to 0.88) and targetY (0.28 to 0.86) on Image #0, realistic relative width fraction scaleWidthFraction (0.11 to 0.34), slight perspective rotationDeg (-8 to 8), contact shadowIntensity (0.25 to 0.8), and ambient warmthShift (-12 to 12) matching the room lighting.',
+          ].join('\n'),
+        },
+        { text: 'Customer Room Photo (Image #0):' },
+        {
+          inlineData: {
+            mimeType: roomPhoto.mimeType,
+            data: roomPhoto.data,
+          },
+        },
+      ];
+
+      parsedItems.forEach((item) => {
+        parts.push({ text: `Gallery Item #${item.index} (${item.label}):` });
+        parts.push({
+          inlineData: {
+            mimeType: item.parsed.mimeType,
+            data: item.parsed.data,
+          },
+        });
+      });
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: [{ role: 'user', parts }],
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              placements: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    materialIndex: { type: Type.INTEGER },
+                    itemLabel: { type: Type.STRING },
+                    surfaceName: { type: Type.STRING },
+                    targetX: { type: Type.NUMBER },
+                    targetY: { type: Type.NUMBER },
+                    scaleWidthFraction: { type: Type.NUMBER },
+                    rotationDeg: { type: Type.NUMBER },
+                    shadowIntensity: { type: Type.NUMBER },
+                    warmthShift: { type: Type.NUMBER },
+                  },
+                  required: [
+                    'materialIndex',
+                    'itemLabel',
+                    'surfaceName',
+                    'targetX',
+                    'targetY',
+                    'scaleWidthFraction',
+                    'rotationDeg',
+                    'shadowIntensity',
+                    'warmthShift',
+                  ],
+                },
+              },
+              designSummary: { type: Type.STRING },
+            },
+            required: ['placements', 'designSummary'],
+          },
+        },
+      });
+
+      const raw = response.text;
+      if (!raw) {
+        res.status(502).json({ error: 'Empty AI placement response.' });
+        return;
+      }
+
+      const parsed = JSON.parse(raw);
+      res.json({
+        placements: Array.isArray(parsed.placements) ? parsed.placements : [],
+        designSummary: String(parsed.designSummary || 'Gallery items staged naturally inside the Customer space.'),
+        modelUsed: 'gemini-4-hydrogen',
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Unable to generate spatial placement.';
+      console.error('[NUUR /api/business/visualize-place] Error:', msg);
+      res.status(502).json({
+        error: 'Unable to run AI placement right now. Falling back to interactive placement.',
+        detail: msg,
+      });
+    }
+  });
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

@@ -275,6 +275,30 @@ export interface RegisteredBusiness {
 
 export type StoreRequestStatus = 'new' | 'reviewed' | 'quoted' | 'archived';
 
+export interface UploadedMaterialItem {
+  materialId: string;
+  label: string;
+  dataUrl: string;
+}
+
+export interface AiPlacementItem {
+  materialIndex: number;
+  itemLabel: string;
+  surfaceName: string;
+  targetX: number;
+  targetY: number;
+  scaleWidthFraction: number;
+  rotationDeg: number;
+  shadowIntensity: number;
+  warmthShift: number;
+}
+
+export interface PlaceVisualizationResponse {
+  placements: AiPlacementItem[];
+  designSummary: string;
+  modelUsed: string;
+}
+
 export interface StoreClientRequest {
   requestId: string;
   businessId: string;
@@ -294,7 +318,13 @@ export interface StoreClientRequest {
   notes: string;
   consentToSharePhotosAndMeasurements: boolean;
   status: StoreRequestStatus;
+  materialPreviews?: Array<{ label: string; dataUrl: string }>;
+  generatedDesignImageUrl?: string | null;
+  quotedPriceNgn?: number | null;
+  businessQuoteNotes?: string | null;
+  quotedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
 

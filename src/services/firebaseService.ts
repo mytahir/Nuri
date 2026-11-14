@@ -290,6 +290,26 @@ export function subscribeMyStoreRequests(
   );
 }
 
+export function subscribeMyCustomerRequests(
+  customerUid: string,
+  onChange: (requests: StoreClientRequest[]) => void
+): () => void {
+  const path = 'store_requests';
+  const q = query(collection(db, 'store_requests'), where('clientUid', '==', customerUid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as StoreClientRequest)
+        .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+      onChange(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
 export async function updateStoreRequestStatus(
   requestId: string,
   status: StoreRequestStatus
@@ -299,6 +319,62 @@ export async function updateStoreRequestStatus(
     await updateDoc(doc(db, 'store_requests', requestId), {
       status,
       updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+async function shrinkDesignImageForStorage(dataUrl: string): Promise<string> {
+  if (dataUrl.length <= 300000) return dataUrl;
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Image load error'));
+      el.src = dataUrl;
+    });
+    const maxW = 720;
+    const scale = Math.min(1, maxW / Math.max(1, img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(120, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(90, Math.round(img.naturalHeight * scale));
+    const ctx = c.getContext('2d');
+    if (!ctx) return dataUrl.slice(0, 300000);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.68);
+  } catch {
+    return dataUrl.slice(0, 300000);
+  }
+}
+
+export async function sendBusinessDesignQuote(params: {
+  requestId: string;
+  materials: Array<{ label: string; dataUrl: string }>;
+  generatedDesignImageUrl: string;
+  quotedPriceNgn: number;
+  businessQuoteNotes: string;
+}): Promise<void> {
+  const path = `store_requests/${params.requestId}`;
+  const now = new Date().toISOString();
+  try {
+    const materialPreviews = await Promise.all(
+      params.materials.slice(0, 4).map(async (m) => ({
+        label: m.label.trim().slice(0, 60) || 'Gallery Item',
+        dataUrl: await shrinkThumbnailForNotification(m.dataUrl),
+      }))
+    );
+    const compressedDesign = await shrinkDesignImageForStorage(params.generatedDesignImageUrl);
+    const boundedNgn = Math.max(0, Math.min(1000000000, Math.round(params.quotedPriceNgn)));
+
+    await updateDoc(doc(db, 'store_requests', params.requestId), {
+      status: 'quoted',
+      materialPreviews,
+      generatedDesignImageUrl: compressedDesign,
+      quotedPriceNgn: boundedNgn,
+      businessQuoteNotes: params.businessQuoteNotes.trim().slice(0, 1000),
+      quotedAt: now,
+      updatedAt: now,
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
@@ -476,8 +552,8 @@ export async function submitQuotationRequest(params: {
         businessId: params.selectedBusiness.businessId,
         businessName: params.selectedBusiness.businessName,
         clientUid: params.user.uid,
-        clientName: (params.user.displayName || params.user.email || 'nuur Client').slice(0, 120),
-        clientEmail: (params.user.email || `${params.user.uid}@nuur.customer`).slice(0, 320),
+        clientName: (params.user.displayName || params.user.email || 'noor Customer').slice(0, 120),
+        clientEmail: (params.user.email || `${params.user.uid}@noor.customer`).slice(0, 320),
         scanId: params.scan.scanId,
         roomType: params.scan.roomType,
         selectedProductLine: params.selectedProductLine.slice(0, 120),

@@ -78,19 +78,19 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
     ? [
         {
           id: 'nuur-stack-smart-kitchen',
-          brand: 'nuur',
-          title: 'nuur Stack-smart™ Complete Kitchen Fit',
+          brand: 'noor',
+          title: 'noor Stack-smart™ Complete Kitchen Fit',
           footprintM: 'Saves 50% cupboard space',
           summary: `Sized cleanly for your ${scan.roomType} (${formatArea(scan.measurements.floorAreaSqM)}), pairing nesting cookware, EverCoat™ grill pans, and compact cabinet storage.`,
-          priceLabel: 'From $320',
+          priceLabel: 'From ₦480,000',
         },
         {
           id: 'nuur-pro-modular',
-          brand: 'nuur PRO',
-          title: 'nuur PRO Induction & Pantry Architecture',
+          brand: 'noor PRO',
+          title: 'noor PRO Induction & Pantry Architecture',
           footprintM: `Fits ${formatDimension(scan.measurements.availableInstallLengthM, unit)} × ${formatDimension(scan.measurements.availableInstallWidthM, unit)} zone`,
           summary: 'High-capacity thermal induction suite tailored for wide prep counters and family entertaining.',
-          priceLabel: 'From $540',
+          priceLabel: 'From ₦810,000',
         },
       ]
     : [
@@ -100,7 +100,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
           title: 'sella Stack-smart™ Modular Cushion & Lounge Set',
           footprintM: `Fits ${formatDimension(scan.measurements.availableInstallLengthM, unit)} × ${formatDimension(scan.measurements.availableInstallWidthM, unit)} zone`,
           summary: `Architectural Belgian wool-bouclé modular seating calibrated to your ${formatArea(scan.measurements.floorAreaSqM)} ${scan.roomType}.`,
-          priceLabel: 'From $240',
+          priceLabel: 'From ₦360,000',
         },
         {
           id: 'sella-crystal-lighting',
@@ -108,7 +108,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
           title: 'sella Crystal Sconce & Layered Floor Lounge',
           footprintM: `Ceiling ${formatDimension(scan.measurements.ceilingHeightM, unit)} compatible`,
           summary: 'Warm ambient crystal wall lighting paired with stackable floor-to-sofa lounge cushions.',
-          priceLabel: 'From $480',
+          priceLabel: 'From ₦720,000',
         },
       ];
 
@@ -177,7 +177,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
       return;
     }
     if (stores.length > 0 && !selectedBusiness) {
-      setQuoteError('Please choose a store from Registered Stores or select NUUR Direct Studio.');
+      setQuoteError('Please choose a store from Registered Stores or select NOOR Direct Studio.');
       return;
     }
     setQuoteError(null);
@@ -303,7 +303,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
                 {formatArea(scan.measurements.floorAreaSqM)}
               </span>
               <h2 className="mt-1 text-xl font-semibold text-[#141a4a]">
-                1. Select Your NUUR / SELLA Space Configuration
+                1. Select Your NOOR / SELLA Space Configuration
               </h2>
             </div>
           </div>
@@ -345,7 +345,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
                   2. Choose a Store from Registered Stores
                 </h3>
                 <p className="mt-0.5 text-xs text-[#555977]">
-                  Select a registered nuur Business store to receive your room scan photos & dimensions as a request card.
+                  Select a registered noor Business store to receive your room scan photos & dimensions as a request card.
                 </p>
               </div>
               {user && (
@@ -364,7 +364,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
             {!user ? (
               <div className="mt-3 rounded-2xl border border-[#dcd8cc] bg-[#faf8f2] p-4">
                 <p className="text-xs text-[#141a4a]">
-                  Sign in with your <strong>nuur Client</strong> Google account to browse active Registered Stores and send your space request.
+                  Sign in with your <strong>noor Customer</strong> Google account to browse active Registered Stores and send your space request.
                 </p>
                 <button
                   type="button"
@@ -380,7 +380,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
               </div>
             ) : stores.length === 0 ? (
               <div className="mt-3 rounded-2xl border border-dashed border-[#cbc5b6] bg-[#faf8f2] p-4 text-xs text-[#555977]">
-                No external stores have registered under <strong>nuur Business</strong> yet. You can still submit your request directly to NUUR Studio below, or register a store via the top-right Sign In menu.
+                No external stores have registered under <strong>noor Business</strong> yet. You can still submit your request directly to NOOR Studio below, or register a store via the top-right Sign In menu.
               </div>
             ) : (
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -448,7 +448,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
               />
               <span>
                 I explicitly consent to share this scan’s room photographs and verified measurements with{' '}
-                <strong>{selectedBusiness ? selectedBusiness.businessName : 'NUUR space specialists'}</strong>{' '}
+                <strong>{selectedBusiness ? selectedBusiness.businessName : 'NOOR space specialists'}</strong>{' '}
                 to prepare my quotation.
               </span>
             </label>
@@ -458,7 +458,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
             {quotationSubmittedId ? (
               <div className="rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
                 {selectedBusiness
-                  ? `Request sent to ${selectedBusiness.businessName}! They have received a live notification card on their nuur Business home stack.`
+                  ? `Request sent to ${selectedBusiness.businessName}! They have received a live notification card on their noor Business home stack.`
                   : 'Quotation request submitted and saved to your account.'}{' '}
                 Reference: {quotationSubmittedId}
               </div>
