@@ -148,9 +148,10 @@ export const AccountAndBusinessModal: React.FC = () => {
     };
   }, [registeredBusinesses, accountType, requests, customerRequests]);
 
-  // Keep #account-portal-btn, #smart-cam-fab, and body.business-mode synced with account type & notification badges
+  // Keep #account-portal-btn, #nav-notif-btn, #smart-cam-fab, PWA App Badge, and body.business-mode synced
   useEffect(() => {
     const btn = document.getElementById('account-portal-btn');
+    const notifBtn = document.getElementById('nav-notif-btn');
     const fab = document.getElementById('smart-cam-fab');
     const isBusiness = Boolean(user && accountType === 'business');
 
@@ -160,6 +161,45 @@ export const AccountAndBusinessModal: React.FC = () => {
     }
 
     const activeCount = isBusiness ? unreadNewCount : user ? customerQuoteBadgeCount : 0;
+    const badgeLabel = activeCount > 99 ? '99+' : String(activeCount);
+
+    // Sync PWA home-screen app icon badge (Android/iOS/Desktop Badging API)
+    const navWithBadge = navigator as Navigator & {
+      setAppBadge?: (count?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    if (activeCount > 0 && typeof navWithBadge.setAppBadge === 'function') {
+      navWithBadge.setAppBadge(activeCount).catch(() => {});
+    } else if (activeCount === 0 && typeof navWithBadge.clearAppBadge === 'function') {
+      navWithBadge.clearAppBadge().catch(() => {});
+    }
+
+    document.title =
+      activeCount > 0
+        ? `(${badgeLabel}) noor-smart — Kitchenware & Living`
+        : 'noor-smart — Kitchenware & Living';
+
+    if (notifBtn) {
+      notifBtn.classList.toggle('has-unread', activeCount > 0);
+      notifBtn.setAttribute(
+        'aria-label',
+        activeCount > 0 ? `Notifications (${activeCount} unread)` : 'Notifications'
+      );
+      notifBtn.setAttribute(
+        'title',
+        activeCount > 0 ? `${activeCount} unread notification${activeCount === 1 ? '' : 's'}` : 'Notifications'
+      );
+      const notifBadge = notifBtn.querySelector('.notif-badge') as HTMLElement | null;
+      if (notifBadge) {
+        if (activeCount > 0) {
+          notifBadge.textContent = badgeLabel;
+          notifBadge.style.display = 'inline-flex';
+        } else {
+          notifBadge.textContent = '';
+          notifBadge.style.display = 'none';
+        }
+      }
+    }
 
     if (fab) {
       fab.setAttribute('data-mode', isBusiness ? 'business' : 'client');
@@ -174,7 +214,7 @@ export const AccountAndBusinessModal: React.FC = () => {
       const fabBadge = fab.querySelector('.fab-badge') as HTMLElement | null;
       if (fabBadge) {
         if (activeCount > 0) {
-          fabBadge.textContent = activeCount > 99 ? '99+' : String(activeCount);
+          fabBadge.textContent = badgeLabel;
           fabBadge.style.display = 'inline-flex';
         } else {
           fabBadge.textContent = '';
@@ -213,7 +253,7 @@ export const AccountAndBusinessModal: React.FC = () => {
 
     if (badgeEl) {
       if (activeCount > 0) {
-        badgeEl.textContent = activeCount > 99 ? '99+' : String(activeCount);
+        badgeEl.textContent = badgeLabel;
         badgeEl.style.display = 'inline-flex';
       } else {
         badgeEl.textContent = '';
@@ -326,13 +366,16 @@ export const AccountAndBusinessModal: React.FC = () => {
     };
 
     const navBtn = document.getElementById('account-portal-btn');
+    const navNotifBtn = document.getElementById('nav-notif-btn');
     const navBizReqLink = document.getElementById('nav-business-requests');
     if (navBtn) navBtn.addEventListener('click', onNavBtnClick);
+    if (navNotifBtn) navNotifBtn.addEventListener('click', onNavBtnClick);
     if (navBizReqLink) navBizReqLink.addEventListener('click', onNavBtnClick);
     window.addEventListener('nuur:open-auth', onCustomOpen);
 
     return () => {
       if (navBtn) navBtn.removeEventListener('click', onNavBtnClick);
+      if (navNotifBtn) navNotifBtn.removeEventListener('click', onNavBtnClick);
       if (navBizReqLink) navBizReqLink.removeEventListener('click', onNavBtnClick);
       window.removeEventListener('nuur:open-auth', onCustomOpen);
     };

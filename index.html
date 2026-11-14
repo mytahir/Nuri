@@ -221,10 +221,10 @@
         align-items: center;
         justify-content: center;
         min-width: 20px;
-        width: 20px;
+        width: auto;
         height: 20px;
-        padding: 0;
-        border-radius: 50%;
+        padding: 0 5px;
+        border-radius: 999px;
         background: #ef4444;
         color: #fff;
         font-size: 10.5px;
@@ -260,6 +260,51 @@
       }
       #pwa-nav-install-btn:hover {
         background: #e9e4d5;
+      }
+      #nav-notif-btn {
+        position: relative;
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--ink);
+        flex-shrink: 0;
+        transition: background .2s var(--ease), color .2s var(--ease);
+      }
+      #nav-notif-btn:hover {
+        background: #f4f2eb;
+      }
+      #nav-notif-btn svg {
+        width: 18px;
+        height: 18px;
+        pointer-events: none;
+      }
+      #nav-notif-btn.has-unread {
+        color: var(--navy);
+        background: rgba(247, 210, 58, 0.28);
+      }
+      #nav-notif-btn .notif-badge {
+        position: absolute;
+        top: 1px;
+        right: 1px;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        min-width: 16px;
+        width: auto;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: #ef4444;
+        color: #fff;
+        border: 1.5px solid #fff;
+        font-size: 9.5px;
+        font-weight: 700;
+        line-height: 1;
+        box-shadow: 0 2px 5px rgba(239, 68, 68, 0.45);
+        pointer-events: none;
       }
       #search {
         width: 34px;
@@ -1169,10 +1214,10 @@
         align-items: center;
         justify-content: center;
         min-width: 22px;
-        width: 22px;
+        width: auto;
         height: 22px;
-        padding: 0 4px;
-        border-radius: 50%;
+        padding: 0 5px;
+        border-radius: 999px;
         background: #ef4444;
         color: #fff;
         border: 2px solid #fff;
@@ -1637,12 +1682,15 @@
           padding-left: 14px;
           padding-right: 14px;
         }
+        #nav .nav-right {
+          gap: 4px;
+        }
         #account-portal-btn {
           padding: 4px 10px 4px 6px;
           gap: 5px;
         }
         #account-portal-btn .ap-label {
-          max-width: 105px;
+          max-width: 92px;
         }
         #hero {
           flex-direction: column;
@@ -1767,6 +1815,13 @@
             <line x1="12" y1="15" x2="12" y2="3"/>
           </svg>
           <span>Install</span>
+        </button>
+        <button type="button" id="nav-notif-btn" aria-label="Notifications" title="Notifications">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <span class="notif-badge" aria-label="Unread notifications"></span>
         </button>
         <button type="button" id="search" aria-label="Search">
           <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
