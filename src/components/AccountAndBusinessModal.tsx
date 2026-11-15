@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   Archive,
   ArrowRight,
   Bell,
+  BellOff,
+  BellRing,
   Building2,
   Camera,
   CheckCircle2,
@@ -30,6 +32,7 @@ import {
   AccountType,
   BUSINESS_CATEGORIES,
   BusinessCategory,
+  ForegroundNotificationBanner,
   RegisteredBusiness,
   StoreClientRequest,
   StoreRequestStatus,
@@ -56,6 +59,16 @@ import {
   renderPlacedRoomComposite,
   requestAiSpatialPlacement,
 } from '../services/placeVisualizerService';
+import {
+  checkFcmSupport,
+  disableFcmNotifications,
+  enableFcmNotifications,
+  getBrowserNotificationPermission,
+  notifyCustomerOnQuoteSent,
+  showCoalescedBrowserNotification,
+  subscribeForegroundFcmMessages,
+  syncExistingFcmTokenSilently,
+} from '../services/fcmService';
 
 type PortalView = 'choose' | 'client-home' | 'business-form' | 'business-home';
 type DeckFilter = 'active' | 'new' | 'archived';
@@ -120,6 +133,18 @@ export const AccountAndBusinessModal: React.FC = () => {
   const [quoteNotesInput, setQuoteNotesInput] = useState('');
   const [isSendingQuote, setIsSendingQuote] = useState(false);
   const [quoteSavedBanner, setQuoteSavedBanner] = useState<string | null>(null);
+
+  // Firebase Cloud Messaging (FCM) Notification State
+  const [pushSupported, setPushSupported] = useState(true);
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    getBrowserNotificationPermission()
+  );
+  const [pushActive, setPushActive] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushStatusMsg, setPushStatusMsg] = useState<string | null>(null);
+  const [toastBanner, setToastBanner] = useState<ForegroundNotificationBanner | null>(null);
+  const seenStoreReqIdsRef = useRef<Set<string> | null>(null);
+  const seenQuotedReqIdsRef = useRef<Set<string> | null>(null);
 
   const populateFormFromBusiness = useCallback((biz: RegisteredBusiness | null, u: User | null) => {
     setBizName(biz?.businessName || '');
@@ -269,9 +294,32 @@ export const AccountAndBusinessModal: React.FC = () => {
   useEffect(() => {
     if (!user || !businessProfile) {
       setRequests([]);
+      seenStoreReqIdsRef.current = null;
       return;
     }
     const unsub = subscribeMyStoreRequests(user.uid, (list) => {
+      if (seenStoreReqIdsRef.current === null) {
+        seenStoreReqIdsRef.current = new Set(list.map((r) => r.requestId));
+      } else {
+        for (const item of list) {
+          if (!seenStoreReqIdsRef.current.has(item.requestId)) {
+            seenStoreReqIdsRef.current.add(item.requestId);
+            if (item.status === 'new') {
+              void showCoalescedBrowserNotification({
+                title: `New ${item.roomType} Scan Request`,
+                body: `${normalizeCustomerName(item.clientName)} shared room photos & dimensions with ${item.businessName}.`,
+                tag: `nuur-req-${item.requestId}-new_store_request`,
+                data: {
+                  notificationType: 'new_store_request',
+                  requestId: item.requestId,
+                  targetRole: 'business',
+                  url: '/',
+                },
+              });
+            }
+          }
+        }
+      }
       setRequests(list);
       setStackIndex((prev) => (list.length === 0 ? 0 : Math.min(prev, list.length - 1)));
     });
@@ -282,13 +330,155 @@ export const AccountAndBusinessModal: React.FC = () => {
   useEffect(() => {
     if (!user) {
       setCustomerRequests([]);
+      seenQuotedReqIdsRef.current = null;
       return;
     }
     const unsub = subscribeMyCustomerRequests(user.uid, (list) => {
+      if (seenQuotedReqIdsRef.current === null) {
+        seenQuotedReqIdsRef.current = new Set(
+          list.filter((r) => r.status === 'quoted').map((r) => r.requestId)
+        );
+      } else {
+        for (const item of list) {
+          if (item.status === 'quoted' && !seenQuotedReqIdsRef.current.has(item.requestId)) {
+            seenQuotedReqIdsRef.current.add(item.requestId);
+            void showCoalescedBrowserNotification({
+              title: `${item.businessName} sent your AI Design & Quote`,
+              body: `Your ${item.roomType} quote (${formatNaira(item.quotedPriceNgn)}) is ready to view.`,
+              tag: `nuur-req-${item.requestId}-quote_ready`,
+              data: {
+                notificationType: 'quote_ready',
+                requestId: item.requestId,
+                targetRole: 'client',
+                url: '/',
+              },
+            });
+          }
+        }
+      }
       setCustomerRequests(list);
     });
     return () => unsub();
   }, [user]);
+
+  // Check FCM support, auto-sync granted tokens, and listen to foreground FCM messages & SW clicks
+  useEffect(() => {
+    let active = true;
+    void checkFcmSupport().then((supported) => {
+      if (active) {
+        setPushSupported(supported);
+        setPushPermission(getBrowserNotificationPermission());
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setPushActive(false);
+      setPushStatusMsg(null);
+      return;
+    }
+    let cancelled = false;
+    void syncExistingFcmTokenSilently(user, accountType).then((res) => {
+      if (!cancelled) {
+        setPushPermission(getBrowserNotificationPermission());
+        setPushActive(res.active);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, accountType]);
+
+  useEffect(() => {
+    let unsubMsg: (() => void) | null = null;
+    let cancelled = false;
+    void subscribeForegroundFcmMessages((banner) => {
+      if (!cancelled) {
+        setToastBanner(banner);
+      }
+    }).then((fn) => {
+      if (cancelled) {
+        fn();
+      } else {
+        unsubMsg = fn;
+      }
+    });
+
+    const onSwMessage = (event: MessageEvent) => {
+      const payload = event.data as
+        | { type?: string; data?: { requestId?: string; targetRole?: AccountType } }
+        | undefined;
+      if (payload?.type === 'NUUR_NOTIFICATION_CLICK') {
+        const targetRole = payload.data?.targetRole;
+        const focusRequestId = payload.data?.requestId;
+        window.dispatchEvent(
+          new CustomEvent<OpenAuthDetail>('nuur:open-auth', {
+            detail: {
+              preferredView: targetRole === 'business' ? 'business-home' : undefined,
+              focusRequestId,
+            },
+          })
+        );
+      }
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', onSwMessage);
+    }
+
+    return () => {
+      cancelled = true;
+      if (unsubMsg) unsubMsg();
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', onSwMessage);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!toastBanner) return;
+    const t = window.setTimeout(() => setToastBanner(null), 8000);
+    return () => window.clearTimeout(t);
+  }, [toastBanner]);
+
+  const handleEnablePushNotifications = async () => {
+    if (!user) return;
+    setPushBusy(true);
+    setPushStatusMsg(null);
+    try {
+      const res = await enableFcmNotifications(user, accountType, { promptUser: true });
+      setPushPermission(res.permission);
+      if (res.ok) {
+        setPushActive(true);
+        setPushStatusMsg(
+          accountType === 'business'
+            ? 'Business push alerts active on this device.'
+            : 'Customer quote push alerts active on this device.'
+        );
+      } else {
+        setPushActive(false);
+        setPushStatusMsg(res.reason || 'Could not enable push notifications.');
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleDisablePushNotifications = async () => {
+    if (!user) return;
+    setPushBusy(true);
+    setPushStatusMsg(null);
+    try {
+      await disableFcmNotifications(user);
+      setPushActive(false);
+      setPushStatusMsg('Push alerts paused on this device.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   // Listen for clicks on #account-portal-btn and custom window event 'nuur:open-auth'
   useEffect(() => {
@@ -601,6 +791,16 @@ export const AccountAndBusinessModal: React.FC = () => {
         quotedPriceNgn: parsedAmount,
         businessQuoteNotes: quoteNotesInput,
       });
+      if (user) {
+        void notifyCustomerOnQuoteSent({
+          user,
+          clientUid: req.clientUid,
+          businessName: businessProfile?.businessName || req.businessName,
+          requestId: req.requestId,
+          roomType: req.roomType,
+          formattedPrice: formatNaira(parsedAmount),
+        });
+      }
       setQuoteSavedBanner(
         `Sent AI visualization & ${formatNaira(parsedAmount)} quote to ${normalizeCustomerName(req.clientName)}.`
       );
@@ -611,11 +811,56 @@ export const AccountAndBusinessModal: React.FC = () => {
     }
   };
 
-  if (!isOpen) return null;
+  const foregroundToastEl = toastBanner ? (
+    <div
+      className="fixed bottom-4 right-4 z-[195] flex max-w-sm items-start gap-3 rounded-2xl border border-[#e3dfd3] bg-[#141a4a] p-4 text-white shadow-2xl"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f7d23a] text-[#141a4a]">
+        <BellRing className="h-4 w-4" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-xs font-semibold text-[#f7d23a]">{toastBanner.title}</div>
+        <p className="mt-0.5 text-xs leading-snug text-white/90">{toastBanner.body}</p>
+        <div className="mt-2.5 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const b = toastBanner;
+              setToastBanner(null);
+              window.dispatchEvent(
+                new CustomEvent<OpenAuthDetail>('nuur:open-auth', {
+                  detail: {
+                    preferredView: b.targetRole === 'business' ? 'business-home' : undefined,
+                    focusRequestId: b.requestId,
+                  },
+                })
+              );
+            }}
+            className="rounded-lg bg-[#f7d23a] px-2.5 py-1 text-[11px] font-semibold text-[#141a4a] hover:bg-[#eab32e]"
+          >
+            Open
+          </button>
+          <button
+            type="button"
+            onClick={() => setToastBanner(null)}
+            className="rounded-lg px-2 py-1 text-[11px] font-medium text-white/75 hover:text-white"
+          >
+            Dismiss
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  if (!isOpen) return foregroundToastEl;
 
   return (
-    <div
-      className="fixed inset-0 z-[150] flex items-center justify-center bg-[#0d1130]/75 p-3 backdrop-blur-sm sm:p-6"
+    <>
+      {foregroundToastEl}
+      <div
+        className="fixed inset-0 z-[150] flex items-center justify-center bg-[#0d1130]/75 p-3 backdrop-blur-sm sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="noor-smart Accounts and Business Portal"
@@ -880,6 +1125,59 @@ export const AccountAndBusinessModal: React.FC = () => {
                     Switch to noor-smart Business
                   </button>
                 </div>
+
+                {/* Customer Push Notifications Card */}
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e3dfd3] bg-[#faf8f2] px-3.5 py-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#141a4a] text-[#f7d23a]">
+                      {pushActive ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+                    </div>
+                    <div>
+                      <div className="text-xs font-semibold text-[#141a4a]">
+                        Quote Push Notifications
+                      </div>
+                      <div className="text-[11px] text-[#555977]">
+                        {!pushSupported
+                          ? 'Push alerts are not supported in this browser.'
+                          : pushPermission === 'denied'
+                            ? 'Blocked in browser settings — allow notifications to get quote alerts.'
+                            : pushActive
+                              ? 'Enabled on this device when stores send AI previews & quotes.'
+                              : 'Get instant alerts when a store sends your AI room preview & quote.'}
+                      </div>
+                    </div>
+                  </div>
+                  {pushSupported && pushPermission !== 'denied' && (
+                    <button
+                      type="button"
+                      disabled={pushBusy}
+                      onClick={
+                        pushActive ? handleDisablePushNotifications : handleEnablePushNotifications
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                        pushActive
+                          ? 'border border-[#dcd8cc] bg-white text-[#141a4a] hover:bg-[#f4f2eb]'
+                          : 'bg-[#141a4a] text-[#f7d23a] hover:bg-[#232c75]'
+                      }`}
+                    >
+                      {pushBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : pushActive ? (
+                        <BellOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <BellRing className="h-3.5 w-3.5" />
+                      )}
+                      {pushBusy
+                        ? 'Updating…'
+                        : pushActive
+                          ? 'Pause Alerts'
+                          : 'Enable Push Alerts'}
+                    </button>
+                  )}
+                </div>
+                {pushStatusMsg && (
+                  <p className="mt-2 text-[11px] font-medium text-[#3a49c9]">{pushStatusMsg}</p>
+                )}
               </div>
 
               {/* Customer Sent Store Requests & Incoming Business AI Visualizations + Naira Quotes */}
@@ -1193,6 +1491,57 @@ export const AccountAndBusinessModal: React.FC = () => {
                     Edit Store Form
                   </button>
                 </div>
+
+                {/* Business Push Notifications Bar */}
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/10 px-4 py-2.5">
+                  <div className="flex items-center gap-2.5">
+                    {pushActive ? (
+                      <BellRing className="h-4 w-4 text-[#f7d23a]" />
+                    ) : (
+                      <Bell className="h-4 w-4 text-white/80" />
+                    )}
+                    <div className="text-xs text-white/90">
+                      <span className="font-semibold text-white">Store Push Notifications: </span>
+                      {!pushSupported
+                        ? 'Not supported in this browser.'
+                        : pushPermission === 'denied'
+                          ? 'Blocked in browser settings — allow notifications for instant lead alerts.'
+                          : pushActive
+                            ? 'Active on this device for incoming customer room scans.'
+                            : 'Enable alerts to get notified immediately when customers send room scans.'}
+                    </div>
+                  </div>
+                  {pushSupported && pushPermission !== 'denied' && (
+                    <button
+                      type="button"
+                      disabled={pushBusy}
+                      onClick={
+                        pushActive ? handleDisablePushNotifications : handleEnablePushNotifications
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                        pushActive
+                          ? 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
+                          : 'bg-[#f7d23a] text-[#141a4a] hover:bg-[#eab32e]'
+                      }`}
+                    >
+                      {pushBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : pushActive ? (
+                        <BellOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <BellRing className="h-3.5 w-3.5" />
+                      )}
+                      {pushBusy
+                        ? 'Updating…'
+                        : pushActive
+                          ? 'Pause Alerts'
+                          : 'Enable Push Alerts'}
+                    </button>
+                  )}
+                </div>
+                {pushStatusMsg && (
+                  <p className="mt-2 text-[11px] font-medium text-[#f7d23a]">{pushStatusMsg}</p>
+                )}
               </div>
 
               {/* Notification Deck Filter & Navigation Controls */}
@@ -1781,7 +2130,8 @@ export const AccountAndBusinessModal: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 };
 

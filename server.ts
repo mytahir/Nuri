@@ -5,12 +5,119 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
+import { cert, getApps as getAdminApps, initializeApp as initializeAdminApp, App as AdminApp } from 'firebase-admin/app';
+import { getAuth as getAdminAuth, Auth as AdminAuth } from 'firebase-admin/auth';
+import { getFirestore as getAdminFirestore, Firestore as AdminFirestore } from 'firebase-admin/firestore';
+import { getMessaging as getAdminMessaging, Messaging as AdminMessaging } from 'firebase-admin/messaging';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
+
+interface FirebaseAppletConfig {
+  projectId: string;
+  apiKey: string;
+  firestoreDatabaseId?: string;
+}
+
+function loadFirebaseAppletConfig(): FirebaseAppletConfig {
+  try {
+    const raw = fs.readFileSync(path.resolve(__dirname, 'firebase-applet-config.json'), 'utf8');
+    return JSON.parse(raw) as FirebaseAppletConfig;
+  } catch {
+    return { projectId: '', apiKey: '' };
+  }
+}
+
+const firebaseConfig = loadFirebaseAppletConfig();
+
+let adminApp: AdminApp | null = null;
+let adminAuth: AdminAuth | null = null;
+let adminFirestore: AdminFirestore | null = null;
+let adminMessaging: AdminMessaging | null = null;
+
+function initFirebaseAdmin(): void {
+  if (adminApp) return;
+  try {
+    if (getAdminApps().length > 0) {
+      adminApp = getAdminApps()[0];
+    } else if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+      const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+      adminApp = initializeAdminApp({
+        credential: cert(parsed),
+        projectId: firebaseConfig.projectId || parsed.project_id,
+      });
+    } else if (process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
+      adminApp = initializeAdminApp({
+        credential: cert({
+          projectId: process.env.FIREBASE_PROJECT_ID || firebaseConfig.projectId,
+          clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+          privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+        }),
+        projectId: process.env.FIREBASE_PROJECT_ID || firebaseConfig.projectId,
+      });
+    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+      adminApp = initializeAdminApp({
+        projectId: firebaseConfig.projectId || undefined,
+      });
+    }
+
+    if (adminApp) {
+      adminAuth = getAdminAuth(adminApp);
+      adminFirestore = firebaseConfig.firestoreDatabaseId
+        ? getAdminFirestore(adminApp, firebaseConfig.firestoreDatabaseId)
+        : getAdminFirestore(adminApp);
+      adminMessaging = getAdminMessaging(adminApp);
+      console.log(`[NUUR FCM] Firebase Admin initialized for project "${firebaseConfig.projectId}".`);
+    }
+  } catch (err) {
+    console.warn('[NUUR FCM] Firebase Admin could not be initialized:', err instanceof Error ? err.message : err);
+    adminApp = null;
+    adminAuth = null;
+    adminFirestore = null;
+    adminMessaging = null;
+  }
+}
+
+initFirebaseAdmin();
+
+const memoryFcmTokens = new Map<string, Map<string, { role: string; updatedAt: string }>>();
+
+async function verifyFirebaseCallerUid(req: express.Request): Promise<string | null> {
+  const authHeader = req.headers.authorization || '';
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader);
+  if (!match) return null;
+  const idToken = match[1].trim();
+  if (!idToken) return null;
+
+  if (adminAuth) {
+    try {
+      const decoded = await adminAuth.verifyIdToken(idToken);
+      return decoded.uid;
+    } catch {
+      return null;
+    }
+  }
+
+  if (!firebaseConfig.apiKey) return null;
+  try {
+    const resp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as { users?: Array<{ localId?: string }> };
+    return data.users?.[0]?.localId || null;
+  } catch {
+    return null;
+  }
+}
 
 const ROOM_TYPES = [
   'Kitchen',
@@ -402,6 +509,202 @@ async function createApp() {
         error: 'Unable to run AI placement right now. Falling back to interactive placement.',
         detail: msg,
       });
+    }
+  });
+
+  app.get('/api/notifications/status', (_req, res) => {
+    res.json({
+      ok: true,
+      fcmAdminConfigured: Boolean(adminMessaging),
+      projectId: firebaseConfig.projectId,
+    });
+  });
+
+  app.post('/api/notifications/register-token', async (req, res) => {
+    const uid = await verifyFirebaseCallerUid(req);
+    if (!uid) {
+      res.status(401).json({ error: 'Authentication required to register notification token.' });
+      return;
+    }
+
+    const body = (req.body || {}) as { token?: string; role?: string };
+    const token = typeof body.token === 'string' ? body.token.trim() : '';
+    const role = body.role === 'business' ? 'business' : 'client';
+    if (token.length < 10 || token.length > 512) {
+      res.status(400).json({ error: 'Invalid FCM registration token.' });
+      return;
+    }
+
+    let userMap = memoryFcmTokens.get(uid);
+    if (!userMap) {
+      userMap = new Map();
+      memoryFcmTokens.set(uid, userMap);
+    }
+    userMap.set(token, { role, updatedAt: new Date().toISOString() });
+
+    res.json({
+      ok: true,
+      fcmAdminConfigured: Boolean(adminMessaging),
+      registeredTokens: userMap.size,
+    });
+  });
+
+  app.post('/api/notifications/unregister-token', async (req, res) => {
+    const uid = await verifyFirebaseCallerUid(req);
+    if (!uid) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+
+    const body = (req.body || {}) as { token?: string };
+    const token = typeof body.token === 'string' ? body.token.trim() : '';
+    if (token) {
+      memoryFcmTokens.get(uid)?.delete(token);
+    }
+    res.json({ ok: true });
+  });
+
+  app.post('/api/notifications/send', async (req, res) => {
+    const callerUid = await verifyFirebaseCallerUid(req);
+    if (!callerUid) {
+      res.status(401).json({ error: 'Authentication required to send push notifications.' });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      targetUid?: string;
+      targetRole?: 'client' | 'business';
+      notificationType?: 'new_store_request' | 'quote_ready';
+      requestId?: string;
+      title?: string;
+      body?: string;
+    };
+
+    const targetUid = typeof body.targetUid === 'string' ? body.targetUid.trim() : '';
+    const requestId = typeof body.requestId === 'string' ? body.requestId.trim() : '';
+    const notificationType = body.notificationType === 'quote_ready' ? 'quote_ready' : 'new_store_request';
+    const targetRole = body.targetRole === 'business' ? 'business' : 'client';
+    const title = (typeof body.title === 'string' ? body.title.trim() : 'noor-smart Notification').slice(0, 120);
+    const notifBody = (typeof body.body === 'string' ? body.body.trim() : 'You have a new update.').slice(0, 300);
+
+    if (!targetUid || !requestId) {
+      res.status(400).json({ error: 'targetUid and requestId are required.' });
+      return;
+    }
+
+    if (!adminMessaging || !adminFirestore) {
+      res.json({
+        ok: true,
+        sent: 0,
+        fcmAdminConfigured: false,
+        message: 'Server FCM Service Account is not configured yet; in-app Firestore notification delivered.',
+      });
+      return;
+    }
+
+    try {
+      const reqSnap = await adminFirestore.collection('store_requests').doc(requestId).get();
+      if (!reqSnap.exists) {
+        res.status(404).json({ error: 'Referenced store request does not exist.' });
+        return;
+      }
+
+      const reqData = reqSnap.data() || {};
+      const isAuthorized =
+        (notificationType === 'new_store_request' &&
+          reqData.clientUid === callerUid &&
+          reqData.businessId === targetUid) ||
+        (notificationType === 'quote_ready' &&
+          reqData.businessId === callerUid &&
+          reqData.clientUid === targetUid);
+
+      if (!isAuthorized) {
+        res.status(403).json({ error: 'Not authorized to trigger notification for this request.' });
+        return;
+      }
+
+      const tokenSet = new Set<string>();
+      const tokenDocRefs = new Map<string, FirebaseFirestore.DocumentReference>();
+
+      const tokensSnap = await adminFirestore
+        .collection('users')
+        .doc(targetUid)
+        .collection('fcm_tokens')
+        .get();
+
+      tokensSnap.forEach((docSnap) => {
+        const tok = docSnap.get('token');
+        if (typeof tok === 'string' && tok.length >= 10) {
+          tokenSet.add(tok);
+          tokenDocRefs.set(tok, docSnap.ref);
+        }
+      });
+
+      const memMap = memoryFcmTokens.get(targetUid);
+      if (memMap) {
+        memMap.forEach((_meta, tok) => {
+          tokenSet.add(tok);
+        });
+      }
+
+      const tokens = Array.from(tokenSet);
+      if (tokens.length === 0) {
+        res.json({ ok: true, sent: 0, fcmAdminConfigured: true, reason: 'No registered devices for recipient.' });
+        return;
+      }
+
+      const batchResp = await adminMessaging.sendEachForMulticast({
+        tokens,
+        notification: {
+          title,
+          body: notifBody,
+        },
+        data: {
+          notificationType,
+          requestId,
+          targetRole,
+          title,
+          body: notifBody,
+          url: '/',
+        },
+        webpush: {
+          fcmOptions: {
+            link: '/',
+          },
+        },
+      });
+
+      const cleanupPromises: Array<Promise<unknown>> = [];
+      batchResp.responses.forEach((r, idx) => {
+        if (!r.success) {
+          const code = r.error?.code || '';
+          if (
+            code === 'messaging/registration-token-not-registered' ||
+            code === 'messaging/invalid-registration-token'
+          ) {
+            const badToken = tokens[idx];
+            memoryFcmTokens.get(targetUid)?.delete(badToken);
+            const ref = tokenDocRefs.get(badToken);
+            if (ref) {
+              cleanupPromises.push(ref.delete().catch(() => {}));
+            }
+          }
+        }
+      });
+      if (cleanupPromises.length > 0) {
+        await Promise.all(cleanupPromises);
+      }
+
+      res.json({
+        ok: true,
+        fcmAdminConfigured: true,
+        sent: batchResp.successCount,
+        failed: batchResp.failureCount,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to send FCM push notification.';
+      console.error('[NUUR /api/notifications/send] Error:', msg);
+      res.status(502).json({ error: msg });
     }
   });
 

@@ -27,15 +27,16 @@ import {
   AccountType,
   BusinessCategory,
   CapturedScanPhoto,
+  FcmTokenRecord,
   RegisteredBusiness,
   SpaceScanRecord,
   StoreClientRequest,
   StoreRequestStatus,
 } from '../types/spaceScan';
 
-const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const firebaseApp = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+export const auth = getAuth(firebaseApp);
+export const db = getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 export const FIREBASE_AUTH_SETTINGS_URL = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
 
@@ -589,3 +590,89 @@ export async function submitQuotationRequest(params: {
     handleFirestoreError(err, OperationType.CREATE, `store_requests/${requestId}`);
   }
 }
+
+export function buildFcmTokenId(token: string): string {
+  let hash1 = 2166136261;
+  let hash2 = 5381;
+  for (let i = 0; i < token.length; i++) {
+    const ch = token.charCodeAt(i);
+    hash1 = Math.imul(hash1 ^ ch, 16777619);
+    hash2 = ((hash2 << 5) + hash2 + ch) | 0;
+  }
+  const h1 = (hash1 >>> 0).toString(36);
+  const h2 = (hash2 >>> 0).toString(36);
+  return `tok_${h1}_${h2}`.slice(0, 64);
+}
+
+export async function saveUserFcmToken(
+  user: User,
+  token: string,
+  role: AccountType
+): Promise<FcmTokenRecord> {
+  const tokenId = buildFcmTokenId(token);
+  const path = `users/${user.uid}/fcm_tokens/${tokenId}`;
+  const ref = doc(db, 'users', user.uid, 'fcm_tokens', tokenId);
+  const now = new Date().toISOString();
+  const platform =
+    typeof navigator !== 'undefined' ? (navigator.platform || 'web').slice(0, 64) : 'web';
+  const userAgent =
+    typeof navigator !== 'undefined' ? (navigator.userAgent || '').slice(0, 300) : '';
+
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      await updateDoc(ref, {
+        token: token.slice(0, 512),
+        role,
+        platform,
+        userAgent,
+        updatedAt: now,
+      });
+      const prev = existing.data() as FcmTokenRecord;
+      return {
+        ...prev,
+        token: token.slice(0, 512),
+        role,
+        platform,
+        userAgent,
+        updatedAt: now,
+      };
+    }
+
+    const record: FcmTokenRecord = {
+      tokenId,
+      uid: user.uid,
+      token: token.slice(0, 512),
+      role,
+      platform,
+      userAgent,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await setDoc(ref, record);
+    return record;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteUserFcmToken(user: User, token: string): Promise<void> {
+  const tokenId = buildFcmTokenId(token);
+  const path = `users/${user.uid}/fcm_tokens/${tokenId}`;
+  try {
+    await deleteDoc(doc(db, 'users', user.uid, 'fcm_tokens', tokenId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function listMyFcmTokens(uid: string): Promise<FcmTokenRecord[]> {
+  const path = `users/${uid}/fcm_tokens`;
+  try {
+    const snap = await getDocs(collection(db, 'users', uid, 'fcm_tokens'));
+    return snap.docs.map((d) => d.data() as FcmTokenRecord);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+

@@ -33,6 +33,22 @@ service cloud.firestore {
         isOptionalString(data.get('updatedAt', null), 64);
     }
 
+    function isValidFcmTokenDoc(data, userId, tokenId) {
+      return data.keys().hasAll(['tokenId', 'uid', 'token', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['tokenId', 'uid', 'token', 'role', 'platform', 'userAgent', 'createdAt', 'updatedAt']) &&
+        data.tokenId == tokenId &&
+        data.uid == userId &&
+        isValidId(data.tokenId) &&
+        data.token is string &&
+        data.token.size() >= 10 &&
+        data.token.size() <= 512 &&
+        data.role in ['client', 'business'] &&
+        isOptionalString(data.get('platform', null), 64) &&
+        isOptionalString(data.get('userAgent', null), 300) &&
+        isNonEmptyString(data.createdAt, 64) &&
+        isNonEmptyString(data.updatedAt, 64);
+    }
+
     function isValidBusinessDoc(data, businessId) {
       return data.keys().hasAll([
           'businessId', 'ownerId', 'businessName', 'category', 'city',
@@ -195,6 +211,26 @@ service cloud.firestore {
         isOwner(userId) &&
         isValidUserProfile(request.resource.data, userId);
       allow delete: if false;
+
+      match /fcm_tokens/{tokenId} {
+        allow get: if isValidId(userId) && isValidId(tokenId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) &&
+          isValidId(tokenId) &&
+          isOwner(userId) &&
+          isValidFcmTokenDoc(request.resource.data, userId, tokenId);
+        allow update: if isValidId(userId) &&
+          isValidId(tokenId) &&
+          isOwner(userId) &&
+          request.resource.data.uid == resource.data.uid &&
+          request.resource.data.tokenId == resource.data.tokenId &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'token', 'role', 'platform', 'userAgent', 'updatedAt'
+          ]) &&
+          isValidFcmTokenDoc(request.resource.data, userId, tokenId);
+        allow delete: if isValidId(userId) && isValidId(tokenId) && isOwner(userId);
+      }
     }
 
     match /businesses/{businessId} {

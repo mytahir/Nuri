@@ -327,4 +327,24 @@ export interface StoreClientRequest {
   updatedAt: string;
 }
 
+export interface FcmTokenRecord {
+  tokenId: string;
+  uid: string;
+  token: string;
+  role: AccountType;
+  platform?: string;
+  userAgent?: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
+export type FcmNotificationType = 'new_store_request' | 'quote_ready';
+
+export interface ForegroundNotificationBanner {
+  id: string;
+  title: string;
+  body: string;
+  notificationType?: FcmNotificationType;
+  requestId?: string;
+  targetRole?: AccountType;
+}

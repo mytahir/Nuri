@@ -53,6 +53,7 @@ import {
   subscribeAuthState,
   verifyFirestoreConnection,
 } from '../services/firebaseService';
+import { notifyBusinessOnNewRequest } from '../services/fcmService';
 import { formatSpaceProductLine } from '../constants/spaceCategories';
 import { SpaceMeasurementReport } from './SpaceMeasurementReport';
 import { ScanResultsPage } from './ScanResultsPage';
@@ -1052,6 +1053,16 @@ export const SmartCameraModal: React.FC = () => {
         selectedBusiness,
         photos,
       });
+      if (selectedBusiness) {
+        void notifyBusinessOnNewRequest({
+          user,
+          businessId: selectedBusiness.businessId,
+          businessName: selectedBusiness.businessName,
+          requestId: reqId,
+          roomType,
+          customerName: user.displayName || user.email || 'noor-smart Customer',
+        });
+      }
       setQuotationSubmittedId(reqId);
     } finally {
       setIsSavingCloud(false);

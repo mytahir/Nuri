@@ -15,6 +15,22 @@
       },
       "required": ["uid", "email", "createdAt"]
     },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Private Firebase Cloud Messaging web push device token for a Customer or Business user.",
+      "type": "object",
+      "properties": {
+        "tokenId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "token": { "type": "string", "minLength": 10, "maxLength": 512 },
+        "role": { "type": "string", "enum": ["client", "business"] },
+        "platform": { "type": "string", "maxLength": 64 },
+        "userAgent": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["tokenId", "uid", "token", "role", "createdAt", "updatedAt"]
+    },
     "RegisteredBusiness": {
       "title": "RegisteredBusiness",
       "description": "Registered nuur Business store profile selectable by clients after capturing room images.",
@@ -201,6 +217,10 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private customer or business account profiles keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/fcm_tokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmToken" },
+      "description": "Private FCM Web Push device registration tokens owned by the user."
     },
     "/businesses/{businessId}": {
       "schema": { "$ref": "#/entities/RegisteredBusiness" },

@@ -1,4 +1,4 @@
-// Security rule test cases for NUUR space scanning collections (users, scans, scans/photos, quotation_requests).
+// Security rule test cases for NUUR space scanning & FCM notification collections.
 // Designed for verification against @firebase/rules-unit-testing when running the Firebase Emulator Suite.
 
 export interface RulesAssertionSpec {
@@ -22,6 +22,27 @@ export const FIRESTORE_RULES_TEST_MATRIX: RulesAssertionSpec[] = [
     collectionPath: 'users',
     actorUid: 'cust_1',
     operation: 'list',
+    expected: 'deny',
+  },
+  {
+    description: 'User can register and read their own FCM token',
+    collectionPath: 'users/cust_1/fcm_tokens/tok_abc123',
+    actorUid: 'cust_1',
+    operation: 'create',
+    expected: 'allow',
+  },
+  {
+    description: 'Other users cannot read or list another user FCM tokens',
+    collectionPath: 'users/cust_1/fcm_tokens',
+    actorUid: 'cust_2',
+    operation: 'list',
+    expected: 'deny',
+  },
+  {
+    description: 'Other users cannot overwrite or delete another user FCM token',
+    collectionPath: 'users/cust_1/fcm_tokens/tok_abc123',
+    actorUid: 'biz_1',
+    operation: 'delete',
     expected: 'deny',
   },
   {
