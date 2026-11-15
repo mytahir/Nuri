@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  BellRing,
   CheckCircle2,
   ChevronRight,
   Edit3,
+  ExternalLink,
+  Loader2,
   Lock,
   MapPin,
   RefreshCw,
@@ -22,6 +25,13 @@ import {
 } from '../types/spaceScan';
 import { formatArea, formatDimension } from '../services/depthAndVisionService';
 import { listRegisteredBusinesses } from '../services/firebaseService';
+import {
+  checkFcmSupport,
+  enableFcmNotifications,
+  getBrowserNotificationPermission,
+  isEmbeddedIframeContext,
+  syncExistingFcmTokenSilently,
+} from '../services/fcmService';
 import {
   formatSpaceProductLine,
   getSpaceNeedOptions,
@@ -49,6 +59,7 @@ interface ScanResultsPageProps {
   ) => Promise<void>;
   isSaving: boolean;
   quotationSubmittedId: string | null;
+  quotationPushNote?: string | null;
 }
 
 export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
@@ -66,6 +77,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
   onSubmitQuotation,
   isSaving,
   quotationSubmittedId,
+  quotationPushNote,
 }) => {
   const selectionPanelRef = useRef<HTMLDivElement | null>(null);
 
@@ -87,6 +99,62 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
   const [vendorConsent, setVendorConsent] = useState<boolean>(scan.vendorShareConsent || false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pushSupported, setPushSupported] = useState(true);
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    getBrowserNotificationPermission()
+  );
+  const [pushActive, setPushActive] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [customerPushMsg, setCustomerPushMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    void checkFcmSupport().then((supported) => {
+      if (mounted) {
+        setPushSupported(supported);
+        setPushPermission(getBrowserNotificationPermission());
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setPushActive(false);
+      return;
+    }
+    let cancelled = false;
+    void syncExistingFcmTokenSilently(user, 'client').then((res) => {
+      if (!cancelled) {
+        setPushPermission(getBrowserNotificationPermission());
+        setPushActive(res.active);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const handleEnableCustomerPush = async () => {
+    if (!user) return;
+    setPushBusy(true);
+    setCustomerPushMsg(null);
+    try {
+      const res = await enableFcmNotifications(user, 'client', { promptUser: true });
+      setPushPermission(res.permission);
+      if (res.ok) {
+        setPushActive(true);
+        setCustomerPushMsg('Push alerts active! You will be notified as soon as the store quotes.');
+      } else {
+        setPushActive(false);
+        setCustomerPushMsg(res.reason || 'Could not enable push alerts on this browser.');
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const loadStores = useCallback(async () => {
     if (!user) {
@@ -429,11 +497,62 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
           {quoteError && <p className="text-xs font-medium text-red-600">{quoteError}</p>}
 
           {quotationSubmittedId ? (
-            <div className="rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
-              {selectedBusiness
-                ? `Request sent to ${selectedBusiness.businessName}!`
-                : 'Request submitted and saved.'}{' '}
-              Reference: {quotationSubmittedId}
+            <div className="space-y-2.5 rounded-xl bg-emerald-50 p-3.5 text-xs text-emerald-900">
+              <div className="font-semibold">
+                {selectedBusiness
+                  ? `Request sent to ${selectedBusiness.businessName}!`
+                  : 'Request submitted and saved.'}{' '}
+                Reference: {quotationSubmittedId}
+              </div>
+              {quotationPushNote && (
+                <div className="text-[11px] font-medium text-emerald-800">{quotationPushNote}</div>
+              )}
+              {user && !pushActive && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-[#141a4a]">
+                  <span className="text-[11px] font-medium text-[#555977]">
+                    {!pushSupported
+                      ? 'Push alerts are not supported in this browser.'
+                      : isEmbeddedIframeContext()
+                        ? 'Open in a full browser tab to enable instant push alerts when this store replies.'
+                        : pushPermission === 'denied'
+                          ? 'Notifications are blocked in your browser settings.'
+                          : 'Get an instant push notification when the store sends your AI room quote:'}
+                  </span>
+                  {isEmbeddedIframeContext() && typeof window !== 'undefined' ? (
+                    <a
+                      href={window.location.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#141a4a] px-3 py-1.5 text-[11px] font-semibold text-[#f7d23a] hover:bg-[#232c75]"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      Open Full Tab
+                    </a>
+                  ) : pushSupported && pushPermission !== 'denied' ? (
+                    <button
+                      type="button"
+                      disabled={pushBusy}
+                      onClick={handleEnableCustomerPush}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#141a4a] px-3 py-1.5 text-[11px] font-semibold text-[#f7d23a] hover:bg-[#232c75] disabled:opacity-50"
+                    >
+                      {pushBusy ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <BellRing className="h-3 w-3" />
+                      )}
+                      {pushBusy ? 'Enabling…' : 'Enable Push Alerts for Store Quotes'}
+                    </button>
+                  ) : null}
+                </div>
+              )}
+              {pushActive && (
+                <div className="text-[11px] font-semibold text-emerald-700">
+                  Your device push alerts are active — we&apos;ll notify you when the store sends your quote.
+                </div>
+              )}
+              {customerPushMsg && (
+                <div className="text-[11px] font-medium text-[#3a49c9]">{customerPushMsg}</div>
+              )}
             </div>
           ) : !user ? (
             <button

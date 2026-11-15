@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Clock,
   Edit3,
+  ExternalLink,
   ImagePlus,
   Layers,
   Loader2,
@@ -21,6 +22,7 @@ import {
   MapPin,
   Phone,
   Ruler,
+  Send,
   Sparkles,
   Store,
   Upload,
@@ -68,9 +70,11 @@ import {
   disableFcmNotifications,
   enableFcmNotifications,
   getBrowserNotificationPermission,
+  isEmbeddedIframeContext,
   isNotificationAllowedByPreferences,
   notifyCustomerOnOrderStatus,
   notifyCustomerOnQuoteSent,
+  sendTestPushNotification,
   showCoalescedBrowserNotification,
   subscribeForegroundFcmMessages,
   syncExistingFcmTokenSilently,
@@ -158,6 +162,16 @@ export const AccountAndBusinessModal: React.FC = () => {
   const notifPrefsRef = useRef<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   const seenStoreReqIdsRef = useRef<Set<string> | null>(null);
   const seenQuotedReqIdsRef = useRef<Set<string> | null>(null);
+  const seenBannerKeysRef = useRef<Map<string, number>>(new Map());
+
+  const emitInAppToastOnce = useCallback((banner: ForegroundNotificationBanner) => {
+    const key = `${banner.requestId || banner.title}:${banner.notificationType || 'msg'}`;
+    const now = Date.now();
+    const prevTs = seenBannerKeysRef.current.get(key);
+    if (prevTs && now - prevTs < 4500) return;
+    seenBannerKeysRef.current.set(key, now);
+    setToastBanner(banner);
+  }, []);
 
   useEffect(() => {
     notifPrefsRef.current = notifPrefs;
@@ -328,9 +342,19 @@ export const AccountAndBusinessModal: React.FC = () => {
           if (!seenStoreReqIdsRef.current.has(item.requestId)) {
             seenStoreReqIdsRef.current.add(item.requestId);
             if (item.status === 'new') {
+              const title = `New ${item.roomType} Scan Request`;
+              const body = `${normalizeCustomerName(item.clientName)} shared room photos & dimensions with ${item.businessName}.`;
+              emitInAppToastOnce({
+                id: `snap_${item.requestId}_${Date.now()}`,
+                title,
+                body,
+                notificationType: 'new_store_request',
+                requestId: item.requestId,
+                targetRole: 'business',
+              });
               void showCoalescedBrowserNotification({
-                title: `New ${item.roomType} Scan Request`,
-                body: `${normalizeCustomerName(item.clientName)} shared room photos & dimensions with ${item.businessName}.`,
+                title,
+                body,
                 tag: `nuur-req-${item.requestId}-new_store_request`,
                 data: {
                   notificationType: 'new_store_request',
@@ -347,7 +371,7 @@ export const AccountAndBusinessModal: React.FC = () => {
       setStackIndex((prev) => (list.length === 0 ? 0 : Math.min(prev, list.length - 1)));
     });
     return () => unsub();
-  }, [user, businessProfile]);
+  }, [user, businessProfile, emitInAppToastOnce]);
 
   // Real-time subscription to Customer's own sent store requests & incoming Naira quotes/visualizations
   useEffect(() => {
@@ -366,9 +390,19 @@ export const AccountAndBusinessModal: React.FC = () => {
           if (item.status === 'quoted' && !seenQuotedReqIdsRef.current.has(item.requestId)) {
             seenQuotedReqIdsRef.current.add(item.requestId);
             if (notifPrefsRef.current.orderQuotes) {
+              const title = `${item.businessName} sent your AI Design & Quote`;
+              const body = `Your ${item.roomType} quote (${formatNaira(item.quotedPriceNgn)}) is ready to view.`;
+              emitInAppToastOnce({
+                id: `snap_${item.requestId}_${Date.now()}`,
+                title,
+                body,
+                notificationType: 'quote_ready',
+                requestId: item.requestId,
+                targetRole: 'client',
+              });
               void showCoalescedBrowserNotification({
-                title: `${item.businessName} sent your AI Design & Quote`,
-                body: `Your ${item.roomType} quote (${formatNaira(item.quotedPriceNgn)}) is ready to view.`,
+                title,
+                body,
                 tag: `nuur-req-${item.requestId}-quote_ready`,
                 data: {
                   notificationType: 'quote_ready',
@@ -384,7 +418,7 @@ export const AccountAndBusinessModal: React.FC = () => {
       setCustomerRequests(list);
     });
     return () => unsub();
-  }, [user]);
+  }, [user, emitInAppToastOnce]);
 
   // Check FCM support, auto-sync granted tokens, and listen to foreground FCM messages & SW clicks
   useEffect(() => {
@@ -407,14 +441,34 @@ export const AccountAndBusinessModal: React.FC = () => {
       return;
     }
     let cancelled = false;
-    void syncExistingFcmTokenSilently(user, accountType).then((res) => {
+    const syncPush = () => {
+      const perm = getBrowserNotificationPermission();
       if (!cancelled) {
-        setPushPermission(getBrowserNotificationPermission());
-        setPushActive(res.active);
+        setPushPermission(perm);
       }
-    });
+      void syncExistingFcmTokenSilently(user, accountType).then((res) => {
+        if (!cancelled) {
+          setPushPermission(getBrowserNotificationPermission());
+          setPushActive(res.active);
+        }
+      });
+    };
+
+    syncPush();
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncPush();
+      }
+    };
+    const onFocus = () => syncPush();
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
       cancelled = true;
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [user, accountType]);
 
@@ -429,7 +483,7 @@ export const AccountAndBusinessModal: React.FC = () => {
         ) {
           return;
         }
-        setToastBanner(banner);
+        emitInAppToastOnce(banner);
       }
     }).then((fn) => {
       if (cancelled) {
@@ -467,7 +521,7 @@ export const AccountAndBusinessModal: React.FC = () => {
         navigator.serviceWorker.removeEventListener('message', onSwMessage);
       }
     };
-  }, []);
+  }, [emitInAppToastOnce]);
 
   useEffect(() => {
     if (!toastBanner) return;
@@ -506,6 +560,27 @@ export const AccountAndBusinessModal: React.FC = () => {
       await disableFcmNotifications(user);
       setPushActive(false);
       setPushStatusMsg('Push alerts paused on this device.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    if (!user) return;
+    setPushBusy(true);
+    setPushStatusMsg(null);
+    try {
+      const res = await sendTestPushNotification(user, accountType);
+      if (res.ok && res.sent > 0) {
+        setPushStatusMsg(
+          `Test FCM push delivered to ${res.sent} registered device${res.sent === 1 ? '' : 's'}.`
+        );
+      } else {
+        setPushStatusMsg(
+          res.reason ||
+            'No active push tokens reached. Click Pause Alerts and Enable Push Alerts again.'
+        );
+      }
     } finally {
       setPushBusy(false);
     }
@@ -667,6 +742,24 @@ export const AccountAndBusinessModal: React.FC = () => {
       window.dispatchEvent(new CustomEvent('nuur:businesses-updated'));
       window.dispatchEvent(new CustomEvent('nuur:auth-changed', { detail: { accountType: 'business' } }));
       setView('business-home');
+
+      const perm = getBrowserNotificationPermission();
+      if (perm === 'granted') {
+        void syncExistingFcmTokenSilently(user, 'business').then((res) => {
+          setPushPermission(getBrowserNotificationPermission());
+          setPushActive(res.active);
+        });
+      } else if (perm === 'default' && !isEmbeddedIframeContext()) {
+        void enableFcmNotifications(user, 'business', { promptUser: true }).then((res) => {
+          setPushPermission(res.permission);
+          setPushActive(res.ok);
+          if (res.ok) {
+            setPushStatusMsg('Store push alerts active on this device for incoming customer room scans.');
+          } else if (res.reason) {
+            setPushStatusMsg(res.reason);
+          }
+        });
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to save business details.');
     } finally {
@@ -747,7 +840,7 @@ export const AccountAndBusinessModal: React.FC = () => {
       if (nextStatus === 'reviewed' && user) {
         const targetReq = requests.find((r) => r.requestId === reqId);
         if (targetReq) {
-          void notifyCustomerOnOrderStatus({
+          const pushRes = await notifyCustomerOnOrderStatus({
             user,
             clientUid: targetReq.clientUid,
             businessName: businessProfile?.businessName || targetReq.businessName,
@@ -755,6 +848,13 @@ export const AccountAndBusinessModal: React.FC = () => {
             roomType: targetReq.roomType,
             statusLabel: 'Reviewed',
           });
+          if (activeFrontRequest?.requestId === reqId) {
+            setQuoteSavedBanner(
+              pushRes.sent > 0
+                ? `Marked Reviewed — push alert delivered to ${normalizeCustomerName(targetReq.clientName)}.`
+                : `Marked Reviewed (${pushRes.reason || 'customer has not enabled device push alerts yet'}).`
+            );
+          }
         }
       }
     } catch (err) {
@@ -865,19 +965,35 @@ export const AccountAndBusinessModal: React.FC = () => {
         quotedPriceNgn: parsedAmount,
         businessQuoteNotes: quoteNotesInput,
       });
-      if (user) {
-        void notifyCustomerOnQuoteSent({
-          user,
-          clientUid: req.clientUid,
-          businessName: businessProfile?.businessName || req.businessName,
-          requestId: req.requestId,
-          roomType: req.roomType,
-          formattedPrice: formatNaira(parsedAmount),
-        });
+      const pushRes = user
+        ? await notifyCustomerOnQuoteSent({
+            user,
+            clientUid: req.clientUid,
+            businessName: businessProfile?.businessName || req.businessName,
+            requestId: req.requestId,
+            roomType: req.roomType,
+            formattedPrice: formatNaira(parsedAmount),
+          })
+        : null;
+
+      const customerLabel = normalizeCustomerName(req.clientName);
+      if (pushRes && pushRes.sent > 0) {
+        setQuoteSavedBanner(
+          `Sent AI visualization & ${formatNaira(parsedAmount)} quote to ${customerLabel} (push delivered to ${pushRes.sent} device${pushRes.sent === 1 ? '' : 's'}).`
+        );
+      } else if (pushRes && pushRes.skippedByPreference) {
+        setQuoteSavedBanner(
+          `Sent AI visualization & ${formatNaira(parsedAmount)} quote to ${customerLabel} (customer muted quote push alerts).`
+        );
+      } else if (pushRes) {
+        setQuoteSavedBanner(
+          `Sent AI visualization & ${formatNaira(parsedAmount)} quote to ${customerLabel} (saved in-app; ${pushRes.reason || 'customer device push not active yet'}).`
+        );
+      } else {
+        setQuoteSavedBanner(
+          `Sent AI visualization & ${formatNaira(parsedAmount)} quote to ${customerLabel}.`
+        );
       }
-      setQuoteSavedBanner(
-        `Sent AI visualization & ${formatNaira(parsedAmount)} quote to ${normalizeCustomerName(req.clientName)}.`
-      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not send quote to Customer.');
     } finally {
@@ -1225,41 +1341,71 @@ export const AccountAndBusinessModal: React.FC = () => {
                         <div className="text-[11px] text-[#555977]">
                           {!pushSupported
                             ? 'Push alerts are not supported in this browser.'
-                            : pushPermission === 'denied'
-                              ? 'Blocked in browser settings — allow notifications to receive FCM alerts.'
-                              : pushActive
-                                ? 'FCM push active on this device. Customize your categories below.'
-                                : 'Enable device push alerts and choose which updates you want to receive.'}
+                            : !pushActive && isEmbeddedIframeContext()
+                              ? 'Embedded preview frames block notification permissions — open in a full browser tab to enable push alerts.'
+                              : pushPermission === 'denied'
+                                ? 'Blocked in browser settings — allow notifications to receive FCM alerts.'
+                                : pushActive
+                                  ? 'FCM push active on this device. Customize your categories below.'
+                                  : 'Enable device push alerts and choose which updates you want to receive.'}
                         </div>
                       </div>
                     </div>
-                    {pushSupported && pushPermission !== 'denied' && (
-                      <button
-                        type="button"
-                        disabled={pushBusy}
-                        onClick={
-                          pushActive ? handleDisablePushNotifications : handleEnablePushNotifications
-                        }
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
-                          pushActive
-                            ? 'border border-[#dcd8cc] bg-white text-[#141a4a] hover:bg-[#f4f2eb]'
-                            : 'bg-[#141a4a] text-[#f7d23a] hover:bg-[#232c75]'
-                        }`}
-                      >
-                        {pushBusy ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : pushActive ? (
-                          <BellOff className="h-3.5 w-3.5" />
-                        ) : (
-                          <BellRing className="h-3.5 w-3.5" />
-                        )}
-                        {pushBusy
-                          ? 'Updating…'
-                          : pushActive
-                            ? 'Pause Alerts'
-                            : 'Enable Push Alerts'}
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!pushActive && isEmbeddedIframeContext() && typeof window !== 'undefined' && (
+                        <a
+                          href={window.location.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#141a4a] px-3 py-1.5 text-xs font-semibold text-[#f7d23a] hover:bg-[#232c75]"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Open Full Tab
+                        </a>
+                      )}
+                      {pushActive && (
+                        <button
+                          type="button"
+                          disabled={pushBusy}
+                          onClick={handleSendTestPush}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#141a4a] px-3 py-1.5 text-xs font-semibold text-[#f7d23a] hover:bg-[#232c75] disabled:opacity-50"
+                        >
+                          {pushBusy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Send className="h-3.5 w-3.5" />
+                          )}
+                          Send Test Push
+                        </button>
+                      )}
+                      {pushSupported && pushPermission !== 'denied' && (
+                        <button
+                          type="button"
+                          disabled={pushBusy}
+                          onClick={
+                            pushActive ? handleDisablePushNotifications : handleEnablePushNotifications
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                            pushActive
+                              ? 'border border-[#dcd8cc] bg-white text-[#141a4a] hover:bg-[#f4f2eb]'
+                              : 'bg-[#141a4a] text-[#f7d23a] hover:bg-[#232c75]'
+                          }`}
+                        >
+                          {pushBusy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : pushActive ? (
+                            <BellOff className="h-3.5 w-3.5" />
+                          ) : (
+                            <BellRing className="h-3.5 w-3.5" />
+                          )}
+                          {pushBusy
+                            ? 'Updating…'
+                            : pushActive
+                              ? 'Pause Alerts'
+                              : 'Enable Push Alerts'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {pushStatusMsg && (
                     <p className="mt-2 text-[11px] font-medium text-[#3a49c9]">{pushStatusMsg}</p>
@@ -1634,40 +1780,70 @@ export const AccountAndBusinessModal: React.FC = () => {
                       <span className="font-semibold text-white">Store Push Notifications: </span>
                       {!pushSupported
                         ? 'Not supported in this browser.'
-                        : pushPermission === 'denied'
-                          ? 'Blocked in browser settings — allow notifications for instant lead alerts.'
-                          : pushActive
-                            ? 'Active on this device for incoming customer room scans.'
-                            : 'Enable alerts to get notified immediately when customers send room scans.'}
+                        : !pushActive && isEmbeddedIframeContext()
+                          ? 'Embedded preview frames block notification permissions — open in a full browser tab to enable push alerts.'
+                          : pushPermission === 'denied'
+                            ? 'Blocked in browser settings — allow notifications for instant lead alerts.'
+                            : pushActive
+                              ? 'Active on this device for incoming customer room scans.'
+                              : 'Enable alerts to get notified immediately when customers send room scans.'}
                     </div>
                   </div>
-                  {pushSupported && pushPermission !== 'denied' && (
-                    <button
-                      type="button"
-                      disabled={pushBusy}
-                      onClick={
-                        pushActive ? handleDisablePushNotifications : handleEnablePushNotifications
-                      }
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
-                        pushActive
-                          ? 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
-                          : 'bg-[#f7d23a] text-[#141a4a] hover:bg-[#eab32e]'
-                      }`}
-                    >
-                      {pushBusy ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : pushActive ? (
-                        <BellOff className="h-3.5 w-3.5" />
-                      ) : (
-                        <BellRing className="h-3.5 w-3.5" />
-                      )}
-                      {pushBusy
-                        ? 'Updating…'
-                        : pushActive
-                          ? 'Pause Alerts'
-                          : 'Enable Push Alerts'}
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!pushActive && isEmbeddedIframeContext() && typeof window !== 'undefined' && (
+                      <a
+                        href={window.location.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#f7d23a] px-3 py-1.5 text-xs font-semibold text-[#141a4a] hover:bg-[#eab32e]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Open Full Tab
+                      </a>
+                    )}
+                    {pushActive && (
+                      <button
+                        type="button"
+                        disabled={pushBusy}
+                        onClick={handleSendTestPush}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#f7d23a] px-3 py-1.5 text-xs font-semibold text-[#141a4a] hover:bg-[#eab32e] disabled:opacity-50"
+                      >
+                        {pushBusy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Send className="h-3.5 w-3.5" />
+                        )}
+                        Send Test Push
+                      </button>
+                    )}
+                    {pushSupported && pushPermission !== 'denied' && (
+                      <button
+                        type="button"
+                        disabled={pushBusy}
+                        onClick={
+                          pushActive ? handleDisablePushNotifications : handleEnablePushNotifications
+                        }
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                          pushActive
+                            ? 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
+                            : 'bg-[#f7d23a] text-[#141a4a] hover:bg-[#eab32e]'
+                        }`}
+                      >
+                        {pushBusy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : pushActive ? (
+                          <BellOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <BellRing className="h-3.5 w-3.5" />
+                        )}
+                        {pushBusy
+                          ? 'Updating…'
+                          : pushActive
+                            ? 'Pause Alerts'
+                            : 'Enable Push Alerts'}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {pushStatusMsg && (
                   <p className="mt-2 text-[11px] font-medium text-[#f7d23a]">{pushStatusMsg}</p>

@@ -512,13 +512,74 @@ async function createApp() {
     }
   });
 
-  app.get('/api/notifications/status', (_req, res) => {
+  app.get('/api/notifications/status', async (req, res) => {
+    const deepCheck = req.query.check === '1';
+    let firestoreOk: boolean | null = null;
+    let firestoreError: string | null = null;
+    let fcmIamOk: boolean | null = null;
+    let fcmError: string | null = null;
+
+    if (deepCheck && adminFirestore && adminMessaging) {
+      try {
+        await adminFirestore.collection('businesses').limit(1).get();
+        firestoreOk = true;
+      } catch (err) {
+        firestoreOk = false;
+        firestoreError = err instanceof Error ? err.message : String(err);
+      }
+
+      try {
+        await adminMessaging.send(
+          {
+            token: 'test_token_diagnostic_only',
+            notification: { title: 'Diagnostic', body: 'Dry run check' },
+          },
+          true
+        );
+        fcmIamOk = true;
+      } catch (err) {
+        const code = (err as { code?: string })?.code || '';
+        const msg = err instanceof Error ? err.message : String(err);
+        // Expected token format rejection confirms FCM v1 API + IAM permission work for this project
+        if (
+          code === 'messaging/invalid-argument' ||
+          code === 'messaging/registration-token-not-registered' ||
+          msg.includes('not a valid FCM registration token')
+        ) {
+          fcmIamOk = true;
+        } else {
+          fcmIamOk = false;
+          fcmError = `${code ? code + ': ' : ''}${msg}`;
+        }
+      }
+    }
+
     res.json({
       ok: true,
       fcmAdminConfigured: Boolean(adminMessaging),
       projectId: firebaseConfig.projectId,
+      databaseId: firebaseConfig.firestoreDatabaseId || '(default)',
+      ...(deepCheck
+        ? {
+            firestoreOk,
+            firestoreError,
+            fcmIamOk,
+            fcmError,
+          }
+        : {}),
     });
   });
+
+  function buildServerFcmTokenId(token: string): string {
+    let hash1 = 2166136261;
+    let hash2 = 5381;
+    for (let i = 0; i < token.length; i++) {
+      const ch = token.charCodeAt(i);
+      hash1 = Math.imul(hash1 ^ ch, 16777619);
+      hash2 = ((hash2 << 5) + hash2 + ch) | 0;
+    }
+    return `tok_${(hash1 >>> 0).toString(36)}_${(hash2 >>> 0).toString(36)}`.slice(0, 64);
+  }
 
   app.post('/api/notifications/register-token', async (req, res) => {
     const uid = await verifyFirebaseCallerUid(req);
@@ -527,7 +588,12 @@ async function createApp() {
       return;
     }
 
-    const body = (req.body || {}) as { token?: string; role?: string };
+    const body = (req.body || {}) as {
+      token?: string;
+      role?: string;
+      platform?: string;
+      userAgent?: string;
+    };
     const token = typeof body.token === 'string' ? body.token.trim() : '';
     const role = body.role === 'business' ? 'business' : 'client';
     if (token.length < 10 || token.length > 512) {
@@ -540,7 +606,35 @@ async function createApp() {
       userMap = new Map();
       memoryFcmTokens.set(uid, userMap);
     }
-    userMap.set(token, { role, updatedAt: new Date().toISOString() });
+    const now = new Date().toISOString();
+    userMap.set(token, { role, updatedAt: now });
+
+    if (adminFirestore) {
+      try {
+        const tokenId = buildServerFcmTokenId(token);
+        const tokenRef = adminFirestore
+          .collection('users')
+          .doc(uid)
+          .collection('fcm_tokens')
+          .doc(tokenId);
+        const existing = await tokenRef.get();
+        await tokenRef.set(
+          {
+            tokenId,
+            uid,
+            token: token.slice(0, 512),
+            role,
+            platform: typeof body.platform === 'string' ? body.platform.slice(0, 64) : 'web',
+            userAgent: typeof body.userAgent === 'string' ? body.userAgent.slice(0, 300) : '',
+            createdAt: existing.exists ? existing.get('createdAt') || now : now,
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+      } catch (err) {
+        console.warn('[NUUR FCM] Server token Firestore persist warning:', err instanceof Error ? err.message : err);
+      }
+    }
 
     res.json({
       ok: true,
@@ -560,6 +654,19 @@ async function createApp() {
     const token = typeof body.token === 'string' ? body.token.trim() : '';
     if (token) {
       memoryFcmTokens.get(uid)?.delete(token);
+      if (adminFirestore) {
+        try {
+          const tokenId = buildServerFcmTokenId(token);
+          await adminFirestore
+            .collection('users')
+            .doc(uid)
+            .collection('fcm_tokens')
+            .doc(tokenId)
+            .delete();
+        } catch {
+          // ignore
+        }
+      }
     }
     res.json({ ok: true });
   });
@@ -585,6 +692,178 @@ async function createApp() {
     };
     memoryFcmPreferences.set(uid, prefs);
     res.json({ ok: true, preferences: prefs });
+  });
+
+  async function collectRecipientTokens(targetUid: string): Promise<{
+    tokens: string[];
+    tokenDocRefs: Map<string, FirebaseFirestore.DocumentReference>;
+  }> {
+    const tokenSet = new Set<string>();
+    const tokenDocRefs = new Map<string, FirebaseFirestore.DocumentReference>();
+
+    if (adminFirestore) {
+      const tokensSnap = await adminFirestore
+        .collection('users')
+        .doc(targetUid)
+        .collection('fcm_tokens')
+        .get();
+
+      tokensSnap.forEach((docSnap) => {
+        const tok = docSnap.get('token');
+        if (typeof tok === 'string' && tok.length >= 10) {
+          tokenSet.add(tok);
+          tokenDocRefs.set(tok, docSnap.ref);
+        }
+      });
+    }
+
+    const memMap = memoryFcmTokens.get(targetUid);
+    if (memMap) {
+      memMap.forEach((_meta, tok) => {
+        tokenSet.add(tok);
+      });
+    }
+
+    return { tokens: Array.from(tokenSet), tokenDocRefs };
+  }
+
+  async function dispatchMulticastFcm(params: {
+    targetUid: string;
+    title: string;
+    body: string;
+    data: Record<string, string>;
+  }): Promise<{
+    sent: number;
+    failed: number;
+    tokenCount: number;
+    errors: Array<{ code?: string; message?: string }>;
+  }> {
+    if (!adminMessaging) {
+      return { sent: 0, failed: 0, tokenCount: 0, errors: [] };
+    }
+
+    const { tokens, tokenDocRefs } = await collectRecipientTokens(params.targetUid);
+    if (tokens.length === 0) {
+      return { sent: 0, failed: 0, tokenCount: 0, errors: [] };
+    }
+
+    const batchResp = await adminMessaging.sendEachForMulticast({
+      tokens,
+      notification: {
+        title: params.title,
+        body: params.body,
+      },
+      data: params.data,
+      webpush: {
+        headers: {
+          Urgency: 'high',
+        },
+        notification: {
+          title: params.title,
+          body: params.body,
+          icon: '/pwa-192x192.png',
+          badge: '/pwa-192x192.png',
+        },
+        fcmOptions: {
+          link: '/',
+        },
+      },
+    });
+
+    const cleanupPromises: Array<Promise<unknown>> = [];
+    const errors: Array<{ code?: string; message?: string }> = [];
+    batchResp.responses.forEach((r, idx) => {
+      if (!r.success) {
+        const code = r.error?.code || '';
+        const message = r.error?.message || 'Unknown FCM delivery error';
+        errors.push({ code, message });
+        console.error(`[NUUR FCM] Delivery error for uid=${params.targetUid}:`, code, message);
+        if (
+          code === 'messaging/registration-token-not-registered' ||
+          code === 'messaging/invalid-registration-token'
+        ) {
+          const badToken = tokens[idx];
+          memoryFcmTokens.get(params.targetUid)?.delete(badToken);
+          const ref = tokenDocRefs.get(badToken);
+          if (ref) {
+            cleanupPromises.push(ref.delete().catch(() => {}));
+          }
+        }
+      }
+    });
+    if (cleanupPromises.length > 0) {
+      await Promise.all(cleanupPromises);
+    }
+
+    return {
+      sent: batchResp.successCount,
+      failed: batchResp.failureCount,
+      tokenCount: tokens.length,
+      errors,
+    };
+  }
+
+  app.post('/api/notifications/test', async (req, res) => {
+    const uid = await verifyFirebaseCallerUid(req);
+    if (!uid) {
+      res.status(401).json({ error: 'Authentication required to send test push.' });
+      return;
+    }
+
+    if (!adminMessaging || !adminFirestore) {
+      res.status(503).json({
+        error: 'Server FCM Service Account is not configured.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as { role?: string };
+    const role = body.role === 'business' ? 'business' : 'client';
+    const title =
+      role === 'business'
+        ? 'noor-smart Business Alerts Ready'
+        : 'noor-smart Customer Alerts Ready';
+    const notifBody =
+      role === 'business'
+        ? 'You will receive instant push notifications when customers submit room scans.'
+        : 'You will receive instant push notifications when stores send AI room designs & ₦ quotes.';
+
+    try {
+      const result = await dispatchMulticastFcm({
+        targetUid: uid,
+        title,
+        body: notifBody,
+        data: {
+          notificationType: role === 'business' ? 'new_store_request' : 'quote_ready',
+          requestId: '',
+          targetRole: role,
+          title,
+          body: notifBody,
+          url: '/',
+        },
+      });
+
+      if (result.tokenCount === 0) {
+        res.json({
+          ok: true,
+          sent: 0,
+          failed: 0,
+          reason: 'No registered push token found for this account yet.',
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        sent: result.sent,
+        failed: result.failed,
+        errors: result.errors,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to send test FCM notification.';
+      console.error('[NUUR /api/notifications/test] Error:', msg);
+      res.status(502).json({ error: msg });
+    }
   });
 
   app.post('/api/notifications/send', async (req, res) => {
@@ -671,42 +950,10 @@ async function createApp() {
         }
       }
 
-      const tokenSet = new Set<string>();
-      const tokenDocRefs = new Map<string, FirebaseFirestore.DocumentReference>();
-
-      const tokensSnap = await adminFirestore
-        .collection('users')
-        .doc(targetUid)
-        .collection('fcm_tokens')
-        .get();
-
-      tokensSnap.forEach((docSnap) => {
-        const tok = docSnap.get('token');
-        if (typeof tok === 'string' && tok.length >= 10) {
-          tokenSet.add(tok);
-          tokenDocRefs.set(tok, docSnap.ref);
-        }
-      });
-
-      const memMap = memoryFcmTokens.get(targetUid);
-      if (memMap) {
-        memMap.forEach((_meta, tok) => {
-          tokenSet.add(tok);
-        });
-      }
-
-      const tokens = Array.from(tokenSet);
-      if (tokens.length === 0) {
-        res.json({ ok: true, sent: 0, fcmAdminConfigured: true, reason: 'No registered devices for recipient.' });
-        return;
-      }
-
-      const batchResp = await adminMessaging.sendEachForMulticast({
-        tokens,
-        notification: {
-          title,
-          body: notifBody,
-        },
+      const result = await dispatchMulticastFcm({
+        targetUid,
+        title,
+        body: notifBody,
         data: {
           notificationType,
           requestId,
@@ -715,39 +962,25 @@ async function createApp() {
           body: notifBody,
           url: '/',
         },
-        webpush: {
-          fcmOptions: {
-            link: '/',
-          },
-        },
       });
 
-      const cleanupPromises: Array<Promise<unknown>> = [];
-      batchResp.responses.forEach((r, idx) => {
-        if (!r.success) {
-          const code = r.error?.code || '';
-          if (
-            code === 'messaging/registration-token-not-registered' ||
-            code === 'messaging/invalid-registration-token'
-          ) {
-            const badToken = tokens[idx];
-            memoryFcmTokens.get(targetUid)?.delete(badToken);
-            const ref = tokenDocRefs.get(badToken);
-            if (ref) {
-              cleanupPromises.push(ref.delete().catch(() => {}));
-            }
-          }
-        }
-      });
-      if (cleanupPromises.length > 0) {
-        await Promise.all(cleanupPromises);
+      if (result.tokenCount === 0) {
+        res.json({
+          ok: true,
+          sent: 0,
+          failed: 0,
+          fcmAdminConfigured: true,
+          reason: 'Recipient has not enabled push notifications on any device yet.',
+        });
+        return;
       }
 
       res.json({
         ok: true,
         fcmAdminConfigured: true,
-        sent: batchResp.successCount,
-        failed: batchResp.failureCount,
+        sent: result.sent,
+        failed: result.failed,
+        errors: result.errors,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to send FCM push notification.';

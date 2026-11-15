@@ -1,5 +1,5 @@
 /* eslint-disable no-restricted-globals */
-/* noor-smart Firebase Cloud Messaging Background Push Worker */
+/* noor-smart Firebase Cloud Messaging Background & Foreground Push Worker */
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -23,10 +23,21 @@ self.addEventListener('push', (event) => {
   const data = payload.data || {};
   const title = notif.title || data.title || 'noor-smart Notification';
   const body = notif.body || data.body || 'You have a new update in noor-smart.';
-  const tag =
-    data.requestId
-      ? `nuur-req-${data.requestId}-${data.notificationType || 'update'}`
-      : notif.tag || 'nuur-push';
+  const notificationType = data.notificationType || '';
+  const requestId = data.requestId || '';
+  const targetRole = data.targetRole || '';
+  const tag = requestId
+    ? `nuur-req-${requestId}-${notificationType || 'update'}`
+    : notif.tag || `nuur-push-${Date.now()}`;
+
+  const clientPayload = {
+    title,
+    body,
+    notificationType,
+    requestId,
+    targetRole,
+    url: data.url || '/',
+  };
 
   const options = {
     body,
@@ -34,15 +45,28 @@ self.addEventListener('push', (event) => {
     badge: '/pwa-192x192.png',
     tag,
     renotify: true,
-    data: {
-      url: data.url || '/',
-      notificationType: data.notificationType || '',
-      requestId: data.requestId || '',
-      targetRole: data.targetRole || '',
-    },
+    data: clientPayload,
   };
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(
+    (async () => {
+      try {
+        const clientList = await self.clients.matchAll({
+          type: 'window',
+          includeUncontrolled: true,
+        });
+        for (const client of clientList) {
+          client.postMessage({
+            type: 'NUUR_FCM_PUSH',
+            payload: clientPayload,
+          });
+        }
+      } catch {
+        // Ignore client postMessage errors
+      }
+      await self.registration.showNotification(title, options);
+    })()
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {

@@ -136,6 +136,7 @@ export const SmartCameraModal: React.FC = () => {
   const [confirmationStatus, setConfirmationStatus] = useState<'pending' | 'confirmed'>('pending');
   const [vendorShareConsent, setVendorShareConsent] = useState(false);
   const [quotationSubmittedId, setQuotationSubmittedId] = useState<string | null>(null);
+  const [quotationPushNote, setQuotationPushNote] = useState<string | null>(null);
   const [createdAt, setCreatedAt] = useState<string>(() => new Date().toISOString());
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -1016,6 +1017,7 @@ export const SmartCameraModal: React.FC = () => {
     setVendorShareConsent(Boolean(record.vendorShareConsent));
     setCreatedAt(record.createdAt);
     setQuotationSubmittedId(null);
+    setQuotationPushNote(null);
 
     const loadedPhotos = await loadScanPhotos(record.scanId);
     setPhotos(loadedPhotos);
@@ -1030,6 +1032,7 @@ export const SmartCameraModal: React.FC = () => {
   ) => {
     if (!user) return;
     setIsSavingCloud(true);
+    setQuotationPushNote(null);
     try {
       const boundedOption = productLine.slice(0, 120);
       setSelectedSpaceOption(boundedOption);
@@ -1054,7 +1057,7 @@ export const SmartCameraModal: React.FC = () => {
         photos,
       });
       if (selectedBusiness) {
-        void notifyBusinessOnNewRequest({
+        const pushRes = await notifyBusinessOnNewRequest({
           user,
           businessId: selectedBusiness.businessId,
           businessName: selectedBusiness.businessName,
@@ -1062,6 +1065,15 @@ export const SmartCameraModal: React.FC = () => {
           roomType,
           customerName: user.displayName || user.email || 'noor-smart Customer',
         });
+        if (pushRes.sent > 0) {
+          setQuotationPushNote(
+            `Push notification delivered to ${selectedBusiness.businessName} (${pushRes.sent} device${pushRes.sent === 1 ? '' : 's'}).`
+          );
+        } else {
+          setQuotationPushNote(
+            `Saved to ${selectedBusiness.businessName}'s dashboard (${pushRes.reason || 'store has not enabled device push alerts yet'}).`
+          );
+        }
       }
       setQuotationSubmittedId(reqId);
     } finally {
@@ -1865,6 +1877,7 @@ export const SmartCameraModal: React.FC = () => {
               onSubmitQuotation={handleSubmitQuotation}
               isSaving={isSavingCloud}
               quotationSubmittedId={quotationSubmittedId}
+              quotationPushNote={quotationPushNote}
             />
           )}
 
