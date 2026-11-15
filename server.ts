@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
@@ -69,6 +70,7 @@ function extractBase64Jpeg(dataUrl: string): { mimeType: string; data: string } 
 
 async function createApp() {
   const app = express();
+  const httpServer = http.createServer(app);
   app.use(express.json({ limit: '20mb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -405,10 +407,43 @@ async function createApp() {
 
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        ws: hmrDisabled ? false : { server: httpServer },
+        hmr: hmrDisabled ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
+    if (hmrDisabled) {
+      app.get('/@vite/client', async (_req, res, next) => {
+        try {
+          const transformed = await vite.transformRequest('/@vite/client');
+          if (!transformed) {
+            next();
+            return;
+          }
+          const patchedCode = transformed.code
+            .replace(
+              'transport.connect(createHMRHandler(handleMessage));',
+              '/* HMR WebSocket connection disabled via DISABLE_HMR=true */'
+            )
+            .replace(
+              'setupForwardConsoleHandler(transport, forwardConsole);',
+              '/* forwardConsole disabled via DISABLE_HMR=true */'
+            );
+          res
+            .status(200)
+            .set('Content-Type', 'application/javascript; charset=utf-8')
+            .set('Cache-Control', 'no-cache')
+            .send(patchedCode);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
@@ -423,7 +458,7 @@ async function createApp() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`NUUR server listening on http://0.0.0.0:${PORT}`);
   });
 }

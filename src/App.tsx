@@ -5,6 +5,7 @@
 import { SmartCameraModal } from './components/SmartCameraModal';
 import { AccountAndBusinessModal } from './components/AccountAndBusinessModal';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt';
+import { FirstVisitTutorial } from './components/FirstVisitTutorial';
 
 export default function App() {
   return (
@@ -12,6 +13,7 @@ export default function App() {
       <SmartCameraModal />
       <AccountAndBusinessModal />
       <PWAInstallPrompt />
+      <FirstVisitTutorial />
     </>
   );
 }

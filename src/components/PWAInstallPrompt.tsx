@@ -25,21 +25,38 @@ export const PWAInstallPrompt: React.FC = () => {
     };
   }, []);
 
-  // Show install card shortly after initial page load completes (when not already installed)
+  // Show install card shortly after initial page load completes (waiting for first-visit tutorial if active)
   useEffect(() => {
     let timer: number | undefined;
-    const scheduleShow = () => {
-      timer = window.setTimeout(() => {
-        setPageReady(true);
-        try {
-          if (sessionStorage.getItem(DISMISS_KEY) !== '1') {
-            setBannerVisible(true);
-          }
-        } catch {
+    let tutorialDone = false;
+    try {
+      tutorialDone = localStorage.getItem('noor_smart_tutorial_done') === '1';
+    } catch {
+      tutorialDone = true;
+    }
+
+    const showCard = () => {
+      setPageReady(true);
+      try {
+        if (sessionStorage.getItem(DISMISS_KEY) !== '1') {
           setBannerVisible(true);
         }
-      }, 1250);
+      } catch {
+        setBannerVisible(true);
+      }
     };
+
+    const scheduleShow = () => {
+      if (!tutorialDone) return;
+      timer = window.setTimeout(showCard, 1250);
+    };
+
+    const onTutorialClosed = () => {
+      tutorialDone = true;
+      timer = window.setTimeout(showCard, 500);
+    };
+
+    window.addEventListener('noor:tutorial-closed', onTutorialClosed);
 
     if (document.readyState === 'complete') {
       scheduleShow();
@@ -50,6 +67,7 @@ export const PWAInstallPrompt: React.FC = () => {
     return () => {
       if (timer) window.clearTimeout(timer);
       window.removeEventListener('load', scheduleShow);
+      window.removeEventListener('noor:tutorial-closed', onTutorialClosed);
     };
   }, []);
 
