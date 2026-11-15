@@ -1,12 +1,12 @@
 {
-  "projectId": "famous-crowbar-pbcxw",
-  "appId": "1:99469403046:web:57831626b940f0182fe567",
-  "apiKey": "AIzaSyDDH7UvtkIdDL6I9qITnmRy8NCk0PsVG30",
-  "authDomain": "famous-crowbar-pbcxw.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-ollastacksmartki-ebfa88e5-cab0-4077-ae89-9a4cedad01fc",
-  "storageBucket": "famous-crowbar-pbcxw.firebasestorage.app",
-  "messagingSenderId": "99469403046",
+  "projectId": "webapp-noor-smart",
+  "appId": "1:149879680668:web:6ab6f349edbea97e88c759",
+  "apiKey": "AIzaSyBo2zE3uPEcjXUEAwerbd16mAVh12ka1vE",
+  "authDomain": "webapp-noor-smart.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-nuri-daa593cc-9443-4c13-be2f-28d973394589",
+  "storageBucket": "webapp-noor-smart.firebasestorage.app",
+  "messagingSenderId": "149879680668",
   "measurementId": "",
-  "oAuthClientId": "99469403046-lri9pfeukkpdkqeum98vqolg2go2arja.apps.googleusercontent.com",
+  "oAuthClientId": "149879680668-4pg6ioj2r1ppqn5vb4cqi3628cp1gfng.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

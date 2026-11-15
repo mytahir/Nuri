@@ -1367,10 +1367,36 @@
         color: #fff;
         font-size: 14px;
         font-weight: 600;
-        transition: background .25s var(--ease);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        transition: background .25s var(--ease), opacity .2s var(--ease), transform .15s var(--ease);
       }
-      .sd-add:hover {
+      .sd-add:hover:not(:disabled) {
         background: #3a49c9;
+      }
+      .sd-add.is-loading {
+        opacity: 0.88;
+        cursor: wait;
+      }
+      .sd-spinner {
+        display: none;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.32);
+        border-top-color: #fff;
+        flex-shrink: 0;
+        animation: sd-spin .65s linear infinite;
+      }
+      .sd-add.is-loading .sd-spinner {
+        display: inline-block;
+      }
+      @keyframes sd-spin {
+        to {
+          transform: rotate(360deg);
+        }
       }
       .sd-bag-note {
         font-size: 12px;
@@ -1964,7 +1990,7 @@
           <span id="sd-qty-val">1</span>
           <button type="button" id="sd-plus" aria-label="Increase quantity">+</button>
         </div>
-        <button type="button" class="sd-add" id="sd-add">Add to Bag — ₦360,000</button>
+        <button type="button" class="sd-add" id="sd-add"><span class="sd-spinner" aria-hidden="true"></span><span id="sd-add-label">Add to Bag — ₦360,000</span></button>
       </div>
       <div class="sd-bag-note" id="sd-bag-note" aria-live="polite"></div>
     </aside>
@@ -2946,17 +2972,21 @@
         const sdPlus = document.getElementById('sd-plus');
         const sdQtyVal = document.getElementById('sd-qty-val');
         const sdAdd = document.getElementById('sd-add');
+        const sdAddLabel = document.getElementById('sd-add-label');
         const sdBagNote = document.getElementById('sd-bag-note');
         const fShopBtn = document.getElementById('f-shop-btn');
         let sdQty = 1;
         let bagCount = 0;
+        let sdAddTimer = null;
 
         if (sdImg) sdImg.src = CUSHION_STACK;
 
         function updateDrawerPrice() {
           const total = sdQty * 360000;
           if (sdQtyVal) sdQtyVal.textContent = String(sdQty);
-          if (sdAdd) sdAdd.textContent = 'Add to Bag — ₦' + total.toLocaleString('en-NG');
+          if (sdAddLabel && !sdAdd?.classList.contains('is-loading')) {
+            sdAddLabel.textContent = 'Add to Bag — ₦' + total.toLocaleString('en-NG');
+          }
         }
 
         function openShopDrawer() {
@@ -2990,9 +3020,23 @@
         }
         if (sdAdd && sdBagNote) {
           sdAdd.addEventListener('click', function() {
-            bagCount += sdQty;
+            if (sdAdd.classList.contains('is-loading')) return;
+            const qtySnapshot = sdQty;
             const cName = CUSHION_PALETTES[activeCushionKey].name;
-            sdBagNote.textContent = 'Added ' + sdQty + '× sella Cushion Set (' + cName + ') · ' + bagCount + ' in bag';
+            sdAdd.classList.add('is-loading');
+            sdAdd.setAttribute('aria-busy', 'true');
+            sdAdd.disabled = true;
+            if (sdAddLabel) sdAddLabel.textContent = 'Adding to Bag…';
+            if (sdAddTimer) clearTimeout(sdAddTimer);
+            sdAddTimer = setTimeout(function() {
+              sdAddTimer = null;
+              bagCount += qtySnapshot;
+              sdBagNote.textContent = 'Added ' + qtySnapshot + '× sella Cushion Set (' + cName + ') · ' + bagCount + ' in bag';
+              sdAdd.classList.remove('is-loading');
+              sdAdd.removeAttribute('aria-busy');
+              sdAdd.disabled = false;
+              updateDrawerPrice();
+            }, 450);
           });
         }
         document.addEventListener('keydown', function(e) {
