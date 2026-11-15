@@ -1,6 +1,12 @@
 @import "tailwindcss/theme.css";
 @import "tailwindcss/utilities.css";
 
+/* Keep the loader GIF at a steady size; the HTML loader's zoom animation
+   otherwise runs briefly before the app entry script disables it. */
+#noor-loader .noor-loader-logo {
+  animation: none !important;
+}
+
 @layer base {
   #smart-cam-root *,
   #smart-cam-root *::before,
