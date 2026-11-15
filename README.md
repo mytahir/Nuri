@@ -1,17 +1,17 @@
 # Nuri
 
-Nuri is an AI-powered customer-to-business buying platform designed to help shoppers discover the best products, compare offers, and connect with the right businesses faster and with more confidence. The platform acts as an intelligent intermediary between customers and merchants, using artificial intelligence to understand intent, evaluate options, and match people with the most relevant businesses and products.
+Nuri is a smart customer-to-business commerce platform that uses artificial intelligence as the intermediary between shoppers and businesses. It helps customers discover the best products, compare options, and connect with the right businesses through intelligent matching, personalized recommendations, and best-buy decision support.
 
-Nuri is built for modern commerce where decisions are not just about price—they are also about fit, value, quality, and business suitability. By combining product discovery, customer context, and intelligent matching, Nuri helps customers make smarter buying decisions while helping businesses reach the right audience with better conversion opportunities.
+Nuri is designed for modern retail where buying decisions depend on more than just price. The platform considers fit, quality, budget, intent, and business suitability to match customers with the most relevant products and merchants. This creates a more professional, data-driven, and efficient buying experience for both customers and businesses.
 
 > **Brand name:** Use **Nuri** in customer-facing documentation and communication. The GitHub repository is currently named `Nuri`.
 
 ## Why Nuri
 
-- **AI-powered buying intelligence:** Understands customer preferences, budget, intent, and context to recommend the most suitable options.
-- **Best-buy matching:** Evaluates products, pricing, and business fit to surface the strongest purchase decisions.
-- **Business-to-customer connection:** Helps businesses discover and serve the right customers based on real demand and needs.
-- **Smart commerce experience:** Supports product discovery, quote requests, room-aware recommendations, and purchase decision support in one streamlined journey.
+- **AI-powered customer-business matching:** Connects shoppers with the right businesses based on intent, needs, and buying context.
+- **Best-buy intelligence:** Helps customers identify the strongest product and business options, not just the cheapest one.
+- **Smarter commerce decisions:** Uses product fit, quality, budget, and relevance to support better purchasing outcomes.
+- **Business visibility and conversion:** Enables merchants to reach the right prospects and improve customer engagement.
 
 ## What the app includes
 
