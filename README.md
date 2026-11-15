@@ -1,12 +1,12 @@
-# Nuri
+# noor-smart
 
-Nuri is a smart customer-to-business commerce platform that uses artificial intelligence as the intermediary between shoppers and businesses. It helps customers discover the best products, compare options, and connect with the right businesses through intelligent matching, personalized recommendations, and best-buy decision support.
+noor-smart is a smart customer-to-business commerce platform that uses artificial intelligence as the intermediary between shoppers and businesses. It helps customers discover the best products, compare options, and connect with the right businesses for their needs.
 
-Nuri is designed for modern retail where buying decisions depend on more than just price. The platform considers fit, quality, budget, intent, and business suitability to match customers with the most relevant products and merchants. This creates a more professional, data-driven, and efficient buying experience for both customers and businesses.
+noor-smart is designed for modern retail where buying decisions depend on more than just price. The platform considers fit, quality, budget, intent, and business suitability to match customers with the most relevant products and merchants.
 
-> **Brand name:** Use **Nuri** in customer-facing documentation and communication. The GitHub repository is currently named `Nuri`.
+> **Brand name:** Use **noor-smart** in customer-facing documentation and communication. The GitHub repository is currently named `noor-smart`.
 
-## Why Nuri
+## Why noor-smart
 
 - **AI-powered customer-business matching:** Connects shoppers with the right businesses based on intent, needs, and buying context.
 - **Best-buy intelligence:** Helps customers identify the strongest product and business options, not just the cheapest one.
@@ -67,7 +67,7 @@ npm run build
 npm start
 ```
 
-The build command creates the Vite production assets in `dist`. In production, the Express server serves those assets and falls back to the app entry point for client-side navigation. The `start` script runs the Express app in production mode.
+The build command creates the Vite production assets in `dist`. In production, the Express server serves those assets and falls back to the app entry point for client-side navigation. The `start` script runs the built Express server.
 
 Other available scripts:
 
@@ -85,11 +85,11 @@ The Express server reads `GEMINI_API_KEY` from the environment. Keep this secret
 - `POST /api/scans/analyze` — analyzes room images and context to support product and layout recommendations.
 - `POST /api/business/visualize-place` — proposes placements for products in a customer room photo.
 
-AI estimates from ordinary photos are approximate, not a substitute for verified measurements. The app’s analysis prompt notes that monocular browser photos alone cannot guarantee exact physical dimensions.
+AI estimates from ordinary photos are approximate, not a substitute for verified measurements. The app’s analysis prompt notes that monocular browser photos alone cannot guarantee exact physical dimensions or layout accuracy.
 
 ### Firebase
 
-Firebase settings are loaded by the client from `firebase-applet-config.json`. Configure Google sign-in and authorize the development and production hostnames in Firebase Authentication. Firestore rules govern access to customer data, business requests, and stored scan data.
+Firebase settings are loaded by the client from `firebase-applet-config.json`. Configure Google sign-in and authorize the development and production hostnames in Firebase Authentication. Firestore rules and app configuration are required for account, business, and quote flows.
 
 ## Privacy and security
 
