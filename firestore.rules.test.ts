@@ -39,6 +39,20 @@ export const FIRESTORE_RULES_TEST_MATRIX: RulesAssertionSpec[] = [
     expected: 'deny',
   },
   {
+    description: 'User can update their own notificationPreferences booleans',
+    collectionPath: 'users/cust_1',
+    actorUid: 'cust_1',
+    operation: 'update',
+    expected: 'allow',
+  },
+  {
+    description: 'Other users cannot update another user notificationPreferences',
+    collectionPath: 'users/cust_1',
+    actorUid: 'cust_2',
+    operation: 'update',
+    expected: 'deny',
+  },
+  {
     description: 'Other users cannot overwrite or delete another user FCM token',
     collectionPath: 'users/cust_1/fcm_tokens/tok_abc123',
     actorUid: 'biz_1',

@@ -33,18 +33,22 @@ import {
   BUSINESS_CATEGORIES,
   BusinessCategory,
   ForegroundNotificationBanner,
+  NotificationPreferences,
   RegisteredBusiness,
   StoreClientRequest,
   StoreRequestStatus,
   UploadedMaterialItem,
 } from '../types/spaceScan';
 import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
   FIREBASE_AUTH_SETTINGS_URL,
   FIREBASE_PROJECT_ID,
   getMyBusinessProfile,
   getUserAccountType,
+  getUserNotificationPreferences,
   listRegisteredBusinesses,
   saveBusinessProfile,
+  saveUserNotificationPreferences,
   sendBusinessDesignQuote,
   signInCustomerWithGoogle,
   signOutCustomer,
@@ -64,10 +68,13 @@ import {
   disableFcmNotifications,
   enableFcmNotifications,
   getBrowserNotificationPermission,
+  isNotificationAllowedByPreferences,
+  notifyCustomerOnOrderStatus,
   notifyCustomerOnQuoteSent,
   showCoalescedBrowserNotification,
   subscribeForegroundFcmMessages,
   syncExistingFcmTokenSilently,
+  syncPreferencesWithServer,
 } from '../services/fcmService';
 
 type PortalView = 'choose' | 'client-home' | 'business-form' | 'business-home';
@@ -143,8 +150,18 @@ export const AccountAndBusinessModal: React.FC = () => {
   const [pushBusy, setPushBusy] = useState(false);
   const [pushStatusMsg, setPushStatusMsg] = useState<string | null>(null);
   const [toastBanner, setToastBanner] = useState<ForegroundNotificationBanner | null>(null);
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>(
+    DEFAULT_NOTIFICATION_PREFERENCES
+  );
+  const [prefsSaving, setPrefsSaving] = useState(false);
+  const [prefsSavedBanner, setPrefsSavedBanner] = useState<string | null>(null);
+  const notifPrefsRef = useRef<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   const seenStoreReqIdsRef = useRef<Set<string> | null>(null);
   const seenQuotedReqIdsRef = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    notifPrefsRef.current = notifPrefs;
+  }, [notifPrefs]);
 
   const populateFormFromBusiness = useCallback((biz: RegisteredBusiness | null, u: User | null) => {
     setBizName(biz?.businessName || '');
@@ -271,6 +288,12 @@ export const AccountAndBusinessModal: React.FC = () => {
         const biz = await getMyBusinessProfile(u.uid);
         setBusinessProfile(biz);
         populateFormFromBusiness(biz, u);
+        getUserNotificationPreferences(u.uid)
+          .then((prefs) => {
+            setNotifPrefs(prefs);
+            void syncPreferencesWithServer(u, prefs);
+          })
+          .catch(() => {});
         listRegisteredBusinesses()
           .then((list) => setRegisteredBusinesses(list))
           .catch(() => {});
@@ -342,17 +365,19 @@ export const AccountAndBusinessModal: React.FC = () => {
         for (const item of list) {
           if (item.status === 'quoted' && !seenQuotedReqIdsRef.current.has(item.requestId)) {
             seenQuotedReqIdsRef.current.add(item.requestId);
-            void showCoalescedBrowserNotification({
-              title: `${item.businessName} sent your AI Design & Quote`,
-              body: `Your ${item.roomType} quote (${formatNaira(item.quotedPriceNgn)}) is ready to view.`,
-              tag: `nuur-req-${item.requestId}-quote_ready`,
-              data: {
-                notificationType: 'quote_ready',
-                requestId: item.requestId,
-                targetRole: 'client',
-                url: '/',
-              },
-            });
+            if (notifPrefsRef.current.orderQuotes) {
+              void showCoalescedBrowserNotification({
+                title: `${item.businessName} sent your AI Design & Quote`,
+                body: `Your ${item.roomType} quote (${formatNaira(item.quotedPriceNgn)}) is ready to view.`,
+                tag: `nuur-req-${item.requestId}-quote_ready`,
+                data: {
+                  notificationType: 'quote_ready',
+                  requestId: item.requestId,
+                  targetRole: 'client',
+                  url: '/',
+                },
+              });
+            }
           }
         }
       }
@@ -398,6 +423,12 @@ export const AccountAndBusinessModal: React.FC = () => {
     let cancelled = false;
     void subscribeForegroundFcmMessages((banner) => {
       if (!cancelled) {
+        if (
+          banner.targetRole === 'client' &&
+          !isNotificationAllowedByPreferences(banner.notificationType, notifPrefsRef.current)
+        ) {
+          return;
+        }
         setToastBanner(banner);
       }
     }).then((fn) => {
@@ -477,6 +508,36 @@ export const AccountAndBusinessModal: React.FC = () => {
       setPushStatusMsg('Push alerts paused on this device.');
     } finally {
       setPushBusy(false);
+    }
+  };
+
+  const handleToggleNotifPref = async (
+    key: 'orderQuotes' | 'orderStatus' | 'promoOffers' | 'promoRestocks'
+  ) => {
+    if (!user) return;
+    const prev = notifPrefs;
+    const next: NotificationPreferences = {
+      ...prev,
+      [key]: !prev[key],
+    };
+    setNotifPrefs(next);
+    setPrefsSaving(true);
+    setPrefsSavedBanner(null);
+    try {
+      const saved = await saveUserNotificationPreferences(user, next);
+      setNotifPrefs(saved);
+      void syncPreferencesWithServer(user, saved);
+      setPrefsSavedBanner('Preferences saved');
+      window.setTimeout(() => {
+        setPrefsSavedBanner((cur) => (cur === 'Preferences saved' ? null : cur));
+      }, 2400);
+    } catch (err) {
+      setNotifPrefs(prev);
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to save notification preferences.'
+      );
+    } finally {
+      setPrefsSaving(false);
     }
   };
 
@@ -683,6 +744,19 @@ export const AccountAndBusinessModal: React.FC = () => {
   const handleStatusChange = async (reqId: string, nextStatus: StoreRequestStatus) => {
     try {
       await updateStoreRequestStatus(reqId, nextStatus);
+      if (nextStatus === 'reviewed' && user) {
+        const targetReq = requests.find((r) => r.requestId === reqId);
+        if (targetReq) {
+          void notifyCustomerOnOrderStatus({
+            user,
+            clientUid: targetReq.clientUid,
+            businessName: businessProfile?.businessName || targetReq.businessName,
+            requestId: targetReq.requestId,
+            roomType: targetReq.roomType,
+            statusLabel: 'Reviewed',
+          });
+        }
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not update request status.');
     }
@@ -1126,58 +1200,114 @@ export const AccountAndBusinessModal: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Customer Push Notifications Card */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e3dfd3] bg-[#faf8f2] px-3.5 py-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#141a4a] text-[#f7d23a]">
-                      {pushActive ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+                {/* Customer FCM Notification Preferences Panel */}
+                <div className="mt-4 rounded-2xl border border-[#e3dfd3] bg-[#faf8f2] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#141a4a] text-[#f7d23a]">
+                        {pushActive ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-[#141a4a]">
+                            Notification Preferences
+                          </span>
+                          {prefsSaving && (
+                            <span className="text-[10px] font-medium text-[#555977]">Saving…</span>
+                          )}
+                          {!prefsSaving && prefsSavedBanner && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                              <CheckCircle2 className="h-3 w-3" />
+                              {prefsSavedBanner}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#555977]">
+                          {!pushSupported
+                            ? 'Push alerts are not supported in this browser.'
+                            : pushPermission === 'denied'
+                              ? 'Blocked in browser settings — allow notifications to receive FCM alerts.'
+                              : pushActive
+                                ? 'FCM push active on this device. Customize your categories below.'
+                                : 'Enable device push alerts and choose which updates you want to receive.'}
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <div className="text-xs font-semibold text-[#141a4a]">
-                        Quote Push Notifications
+                    {pushSupported && pushPermission !== 'denied' && (
+                      <button
+                        type="button"
+                        disabled={pushBusy}
+                        onClick={
+                          pushActive ? handleDisablePushNotifications : handleEnablePushNotifications
+                        }
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                          pushActive
+                            ? 'border border-[#dcd8cc] bg-white text-[#141a4a] hover:bg-[#f4f2eb]'
+                            : 'bg-[#141a4a] text-[#f7d23a] hover:bg-[#232c75]'
+                        }`}
+                      >
+                        {pushBusy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : pushActive ? (
+                          <BellOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <BellRing className="h-3.5 w-3.5" />
+                        )}
+                        {pushBusy
+                          ? 'Updating…'
+                          : pushActive
+                            ? 'Pause Alerts'
+                            : 'Enable Push Alerts'}
+                      </button>
+                    )}
+                  </div>
+                  {pushStatusMsg && (
+                    <p className="mt-2 text-[11px] font-medium text-[#3a49c9]">{pushStatusMsg}</p>
+                  )}
+
+                  {/* Toggle Groups: Order Updates & Promotional Updates */}
+                  <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2 rounded-xl border border-[#e3dfd3] bg-white p-3">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#3a49c9]">
+                        Order &amp; Quote Updates
                       </div>
-                      <div className="text-[11px] text-[#555977]">
-                        {!pushSupported
-                          ? 'Push alerts are not supported in this browser.'
-                          : pushPermission === 'denied'
-                            ? 'Blocked in browser settings — allow notifications to get quote alerts.'
-                            : pushActive
-                              ? 'Enabled on this device when stores send AI previews & quotes.'
-                              : 'Get instant alerts when a store sends your AI room preview & quote.'}
+                      <PreferenceToggleRow
+                        label="AI Previews & ₦ Quotes"
+                        description="Alerts when a store sends your staged room design and price quote."
+                        checked={notifPrefs.orderQuotes}
+                        disabled={prefsSaving}
+                        onToggle={() => handleToggleNotifPref('orderQuotes')}
+                      />
+                      <PreferenceToggleRow
+                        label="Request & Order Status"
+                        description="Alerts when a store reviews your scan or updates request progress."
+                        checked={notifPrefs.orderStatus}
+                        disabled={prefsSaving}
+                        onToggle={() => handleToggleNotifPref('orderStatus')}
+                      />
+                    </div>
+
+                    <div className="space-y-2 rounded-xl border border-[#e3dfd3] bg-white p-3">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#3a49c9]">
+                        Promotional Updates
                       </div>
+                      <PreferenceToggleRow
+                        label="Seasonal Offers & Deals"
+                        description="Curated discounts, store launches, and kitchenware bundle offers."
+                        checked={notifPrefs.promoOffers}
+                        disabled={prefsSaving}
+                        onToggle={() => handleToggleNotifPref('promoOffers')}
+                      />
+                      <PreferenceToggleRow
+                        label="Restocks & New Drops"
+                        description="Notifications when signature cookware or living collections restock."
+                        checked={notifPrefs.promoRestocks}
+                        disabled={prefsSaving}
+                        onToggle={() => handleToggleNotifPref('promoRestocks')}
+                      />
                     </div>
                   </div>
-                  {pushSupported && pushPermission !== 'denied' && (
-                    <button
-                      type="button"
-                      disabled={pushBusy}
-                      onClick={
-                        pushActive ? handleDisablePushNotifications : handleEnablePushNotifications
-                      }
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
-                        pushActive
-                          ? 'border border-[#dcd8cc] bg-white text-[#141a4a] hover:bg-[#f4f2eb]'
-                          : 'bg-[#141a4a] text-[#f7d23a] hover:bg-[#232c75]'
-                      }`}
-                    >
-                      {pushBusy ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : pushActive ? (
-                        <BellOff className="h-3.5 w-3.5" />
-                      ) : (
-                        <BellRing className="h-3.5 w-3.5" />
-                      )}
-                      {pushBusy
-                        ? 'Updating…'
-                        : pushActive
-                          ? 'Pause Alerts'
-                          : 'Enable Push Alerts'}
-                    </button>
-                  )}
                 </div>
-                {pushStatusMsg && (
-                  <p className="mt-2 text-[11px] font-medium text-[#3a49c9]">{pushStatusMsg}</p>
-                )}
               </div>
 
               {/* Customer Sent Store Requests & Incoming Business AI Visualizations + Naira Quotes */}
@@ -2134,6 +2264,38 @@ export const AccountAndBusinessModal: React.FC = () => {
     </>
   );
 };
+
+const PreferenceToggleRow: React.FC<{
+  label: string;
+  description: string;
+  checked: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}> = ({ label, description, checked, disabled, onToggle }) => (
+  <div className="flex items-start justify-between gap-3 py-1">
+    <div className="min-w-0">
+      <div className="text-xs font-semibold text-[#141a4a]">{label}</div>
+      <div className="text-[11px] leading-snug text-[#555977]">{description}</div>
+    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onToggle}
+      className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141a4a] disabled:opacity-60 ${
+        checked ? 'bg-[#141a4a]' : 'bg-[#d5d0c3]'
+      }`}
+    >
+      <span
+        className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
+          checked ? 'translate-x-4.5 bg-[#f7d23a]' : 'translate-x-1 bg-white'
+        }`}
+      />
+    </button>
+  </div>
+);
 
 const GoogleMark: React.FC = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">

@@ -28,6 +28,7 @@ import {
   BusinessCategory,
   CapturedScanPhoto,
   FcmTokenRecord,
+  NotificationPreferences,
   RegisteredBusiness,
   SpaceScanRecord,
   StoreClientRequest,
@@ -179,17 +180,93 @@ async function upsertCustomerProfile(user: User, preferredAccountType?: AccountT
         ? (existingData.accountType as AccountType)
         : 'client');
 
+    const existingPrefs = existingData?.notificationPreferences as NotificationPreferences | undefined;
+
     await setDoc(userRef, {
       uid: user.uid,
       email,
       displayName,
       photoURL,
       accountType,
+      ...(existingPrefs ? { notificationPreferences: existingPrefs } : {}),
       createdAt,
       updatedAt: now,
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
+  orderQuotes: true,
+  orderStatus: true,
+  promoOffers: true,
+  promoRestocks: false,
+};
+
+export function normalizeNotificationPreferences(
+  raw?: Partial<NotificationPreferences> | null
+): NotificationPreferences {
+  return {
+    orderQuotes:
+      typeof raw?.orderQuotes === 'boolean'
+        ? raw.orderQuotes
+        : DEFAULT_NOTIFICATION_PREFERENCES.orderQuotes,
+    orderStatus:
+      typeof raw?.orderStatus === 'boolean'
+        ? raw.orderStatus
+        : DEFAULT_NOTIFICATION_PREFERENCES.orderStatus,
+    promoOffers:
+      typeof raw?.promoOffers === 'boolean'
+        ? raw.promoOffers
+        : DEFAULT_NOTIFICATION_PREFERENCES.promoOffers,
+    promoRestocks:
+      typeof raw?.promoRestocks === 'boolean'
+        ? raw.promoRestocks
+        : DEFAULT_NOTIFICATION_PREFERENCES.promoRestocks,
+    ...(typeof raw?.updatedAt === 'string' ? { updatedAt: raw.updatedAt.slice(0, 64) } : {}),
+  };
+}
+
+export async function getUserNotificationPreferences(
+  uid: string
+): Promise<NotificationPreferences> {
+  const path = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    const prefs = snap.data()?.notificationPreferences as Partial<NotificationPreferences> | undefined;
+    return normalizeNotificationPreferences(prefs);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function saveUserNotificationPreferences(
+  user: User,
+  prefs: NotificationPreferences
+): Promise<NotificationPreferences> {
+  const path = `users/${user.uid}`;
+  const now = new Date().toISOString();
+  const normalized: NotificationPreferences = {
+    orderQuotes: Boolean(prefs.orderQuotes),
+    orderStatus: Boolean(prefs.orderStatus),
+    promoOffers: Boolean(prefs.promoOffers),
+    promoRestocks: Boolean(prefs.promoRestocks),
+    updatedAt: now,
+  };
+  try {
+    const userRef = doc(db, 'users', user.uid);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) {
+      await upsertCustomerProfile(user);
+    }
+    await updateDoc(userRef, {
+      notificationPreferences: normalized,
+      updatedAt: now,
+    });
+    return normalized;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
 

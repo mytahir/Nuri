@@ -314,6 +314,53 @@ export async function notifyBusinessOnNewRequest(params: {
   }
 }
 
+export function isNotificationAllowedByPreferences(
+  notificationType: FcmNotificationType | undefined,
+  prefs: {
+    orderQuotes: boolean;
+    orderStatus: boolean;
+    promoOffers: boolean;
+    promoRestocks: boolean;
+  }
+): boolean {
+  switch (notificationType) {
+    case 'quote_ready':
+      return prefs.orderQuotes;
+    case 'order_status':
+      return prefs.orderStatus;
+    case 'promo_offer':
+      return prefs.promoOffers;
+    case 'promo_restock':
+      return prefs.promoRestocks;
+    default:
+      return true;
+  }
+}
+
+export async function syncPreferencesWithServer(
+  user: User,
+  prefs: {
+    orderQuotes: boolean;
+    orderStatus: boolean;
+    promoOffers: boolean;
+    promoRestocks: boolean;
+  }
+): Promise<void> {
+  try {
+    const idToken = await user.getIdToken();
+    await fetch('/api/notifications/preferences', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(prefs),
+    });
+  } catch {
+    // non-fatal; Firestore remains source of truth
+  }
+}
+
 export async function notifyCustomerOnQuoteSent(params: {
   user: User;
   clientUid: string;
@@ -341,5 +388,35 @@ export async function notifyCustomerOnQuoteSent(params: {
     });
   } catch (err) {
     console.warn('[FCM] Failed to dispatch customer quote notification:', err);
+  }
+}
+
+export async function notifyCustomerOnOrderStatus(params: {
+  user: User;
+  clientUid: string;
+  businessName: string;
+  requestId: string;
+  roomType: string;
+  statusLabel: string;
+}): Promise<void> {
+  try {
+    const idToken = await params.user.getIdToken();
+    await fetch('/api/notifications/send', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        targetUid: params.clientUid,
+        targetRole: 'client',
+        notificationType: 'order_status',
+        requestId: params.requestId,
+        title: `${params.businessName} updated your ${params.roomType} request`,
+        body: `Status changed to "${params.statusLabel}". Open noor-smart to check progress.`,
+      }),
+    });
+  } catch (err) {
+    console.warn('[FCM] Failed to dispatch customer order status notification:', err);
   }
 }

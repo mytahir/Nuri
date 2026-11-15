@@ -338,7 +338,20 @@ export interface FcmTokenRecord {
   updatedAt: string;
 }
 
-export type FcmNotificationType = 'new_store_request' | 'quote_ready';
+export type FcmNotificationType =
+  | 'new_store_request'
+  | 'quote_ready'
+  | 'order_status'
+  | 'promo_offer'
+  | 'promo_restock';
+
+export interface NotificationPreferences {
+  orderQuotes: boolean;
+  orderStatus: boolean;
+  promoOffers: boolean;
+  promoRestocks: boolean;
+  updatedAt?: string;
+}
 
 export interface ForegroundNotificationBanner {
   id: string;

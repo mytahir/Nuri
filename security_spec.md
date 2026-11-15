@@ -4,7 +4,7 @@
 - `users/{userId}`
   - Read (`get`): Owner only (`request.auth.uid == userId`).
   - List: Denied (`false`).
-  - Create/Update: Owner only, `uid == userId`, optional `accountType in ['client', 'business']`.
+  - Create/Update: Owner only, `uid == userId`, optional `accountType in ['client', 'business']`, optional `notificationPreferences` map with strict boolean keys (`orderQuotes`, `orderStatus`, `promoOffers`, `promoRestocks`) and immutable `uid`/`createdAt` on update.
 - `users/{userId}/fcm_tokens/{tokenId}`
   - Read (`get`/`list`): Owner only (`request.auth.uid == userId`). Device push tokens are private per user and never readable by other users.
   - Create/Update: Owner only (`request.auth.uid == userId`), `uid == userId`, `tokenId == tokenId` (`^[a-zA-Z0-9_-]+$`), `role in ['client', 'business']`, bounded `token` (10..512 chars), `platform` (`<= 64`), `userAgent` (`<= 300`), and immutable `uid`, `tokenId`, `createdAt` on update.

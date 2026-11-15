@@ -21,14 +21,29 @@ service cloud.firestore {
       return val == null || (val is string && val.size() <= maxLen);
     }
 
+    function isValidNotificationPreferences(prefs) {
+      return prefs is map &&
+        prefs.keys().hasAll(['orderQuotes', 'orderStatus', 'promoOffers', 'promoRestocks']) &&
+        prefs.keys().hasOnly(['orderQuotes', 'orderStatus', 'promoOffers', 'promoRestocks', 'updatedAt']) &&
+        prefs.orderQuotes is bool &&
+        prefs.orderStatus is bool &&
+        prefs.promoOffers is bool &&
+        prefs.promoRestocks is bool &&
+        isOptionalString(prefs.get('updatedAt', null), 64);
+    }
+
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
-        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'accountType', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL', 'accountType',
+          'notificationPreferences', 'createdAt', 'updatedAt'
+        ]) &&
         data.uid == userId &&
         isNonEmptyString(data.email, 320) &&
         isOptionalString(data.get('displayName', null), 120) &&
         isOptionalString(data.get('photoURL', null), 1000) &&
         (data.get('accountType', null) == null || data.accountType in ['client', 'business']) &&
+        (data.get('notificationPreferences', null) == null || isValidNotificationPreferences(data.notificationPreferences)) &&
         isNonEmptyString(data.createdAt, 64) &&
         isOptionalString(data.get('updatedAt', null), 64);
     }
@@ -209,6 +224,8 @@ service cloud.firestore {
       allow create: if isValidId(userId) && isOwner(userId) && isValidUserProfile(request.resource.data, userId);
       allow update: if isValidId(userId) &&
         isOwner(userId) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
         isValidUserProfile(request.resource.data, userId);
       allow delete: if false;
 

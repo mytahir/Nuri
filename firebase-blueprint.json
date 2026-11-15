@@ -10,6 +10,10 @@
         "displayName": { "type": "string" },
         "photoURL": { "type": "string" },
         "accountType": { "type": "string", "enum": ["client", "business"] },
+        "notificationPreferences": {
+          "type": "object",
+          "description": "Customer and user FCM notification preferences for order and promotional updates."
+        },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

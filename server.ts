@@ -564,6 +564,29 @@ async function createApp() {
     res.json({ ok: true });
   });
 
+  const memoryFcmPreferences = new Map<
+    string,
+    { orderQuotes: boolean; orderStatus: boolean; promoOffers: boolean; promoRestocks: boolean }
+  >();
+
+  app.post('/api/notifications/preferences', async (req, res) => {
+    const uid = await verifyFirebaseCallerUid(req);
+    if (!uid) {
+      res.status(401).json({ error: 'Authentication required to update notification preferences.' });
+      return;
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const prefs = {
+      orderQuotes: typeof body.orderQuotes === 'boolean' ? body.orderQuotes : true,
+      orderStatus: typeof body.orderStatus === 'boolean' ? body.orderStatus : true,
+      promoOffers: typeof body.promoOffers === 'boolean' ? body.promoOffers : true,
+      promoRestocks: typeof body.promoRestocks === 'boolean' ? body.promoRestocks : false,
+    };
+    memoryFcmPreferences.set(uid, prefs);
+    res.json({ ok: true, preferences: prefs });
+  });
+
   app.post('/api/notifications/send', async (req, res) => {
     const callerUid = await verifyFirebaseCallerUid(req);
     if (!callerUid) {
@@ -574,7 +597,7 @@ async function createApp() {
     const body = (req.body || {}) as {
       targetUid?: string;
       targetRole?: 'client' | 'business';
-      notificationType?: 'new_store_request' | 'quote_ready';
+      notificationType?: 'new_store_request' | 'quote_ready' | 'order_status' | 'promo_offer' | 'promo_restock';
       requestId?: string;
       title?: string;
       body?: string;
@@ -582,7 +605,10 @@ async function createApp() {
 
     const targetUid = typeof body.targetUid === 'string' ? body.targetUid.trim() : '';
     const requestId = typeof body.requestId === 'string' ? body.requestId.trim() : '';
-    const notificationType = body.notificationType === 'quote_ready' ? 'quote_ready' : 'new_store_request';
+    const allowedTypes = ['new_store_request', 'quote_ready', 'order_status', 'promo_offer', 'promo_restock'] as const;
+    const notificationType = allowedTypes.includes(body.notificationType as (typeof allowedTypes)[number])
+      ? (body.notificationType as (typeof allowedTypes)[number])
+      : 'new_store_request';
     const targetRole = body.targetRole === 'business' ? 'business' : 'client';
     const title = (typeof body.title === 'string' ? body.title.trim() : 'noor-smart Notification').slice(0, 120);
     const notifBody = (typeof body.body === 'string' ? body.body.trim() : 'You have a new update.').slice(0, 300);
@@ -614,13 +640,35 @@ async function createApp() {
         (notificationType === 'new_store_request' &&
           reqData.clientUid === callerUid &&
           reqData.businessId === targetUid) ||
-        (notificationType === 'quote_ready' &&
+        ((notificationType === 'quote_ready' ||
+          notificationType === 'order_status' ||
+          notificationType === 'promo_offer' ||
+          notificationType === 'promo_restock') &&
           reqData.businessId === callerUid &&
           reqData.clientUid === targetUid);
 
       if (!isAuthorized) {
         res.status(403).json({ error: 'Not authorized to trigger notification for this request.' });
         return;
+      }
+
+      if (targetRole === 'client') {
+        const userSnap = await adminFirestore.collection('users').doc(targetUid).get();
+        const storedPrefs = (userSnap.get('notificationPreferences') ||
+          memoryFcmPreferences.get(targetUid)) as
+          | { orderQuotes?: boolean; orderStatus?: boolean; promoOffers?: boolean; promoRestocks?: boolean }
+          | undefined;
+        if (storedPrefs) {
+          const isAllowed =
+            (notificationType === 'quote_ready' && storedPrefs.orderQuotes !== false) ||
+            (notificationType === 'order_status' && storedPrefs.orderStatus !== false) ||
+            (notificationType === 'promo_offer' && storedPrefs.promoOffers !== false) ||
+            (notificationType === 'promo_restock' && storedPrefs.promoRestocks === true);
+          if (!isAllowed) {
+            res.json({ ok: true, sent: 0, skippedByPreference: true });
+            return;
+          }
+        }
       }
 
       const tokenSet = new Set<string>();
