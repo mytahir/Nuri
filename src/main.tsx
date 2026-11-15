@@ -12,6 +12,7 @@ if (typeof window !== 'undefined') {
 const loader = document.querySelector<HTMLImageElement>('.noor-loader-logo');
 if (loader) {
   loader.src = loaderImage;
+  loader.style.animation = 'none';
 }
 
 const mountEl = document.getElementById('smart-cam-root') || document.getElementById('root');
