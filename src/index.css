@@ -1,13 +1,6 @@
 @import "tailwindcss/theme.css";
 @import "tailwindcss/utilities.css";
 
-/* The GIF supplies its own motion; keep the logo's rendered size steady. */
-#noor-loader .noor-loader-logo {
-  animation: none !important;
-  transform: none !important;
-  opacity: 1 !important;
-}
-
 @layer base {
   #smart-cam-root *,
   #smart-cam-root *::before,

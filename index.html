@@ -78,17 +78,7 @@
         scroll-margin-top: 9.3vh;
       }
 
-      /* Full-screen Logo Loader with Zoom In/Out */
-      @keyframes noorLoaderZoom {
-        0%, 100% {
-          transform: scale(0.91);
-          opacity: 0.92;
-        }
-        50% {
-          transform: scale(1.08);
-          opacity: 1;
-        }
-      }
+      /* Full-screen Logo Loader */
       #noor-loader {
         position: fixed;
         inset: 0;
@@ -105,9 +95,10 @@
         pointer-events: none;
       }
       .noor-loader-logo {
-        width: clamp(160px, 28vw, 270px);
+        width: clamp(180px, 28vw, 280px);
         height: auto;
-        animation: noorLoaderZoom 1.5s ease-in-out infinite;
+        aspect-ratio: 384 / 253;
+        display: block;
         filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.35));
       }
 
@@ -1745,9 +1736,9 @@
     </style>
   </head>
   <body>
-    <!-- 0. Zooming Official Logo Loader -->
+    <!-- 0. Official Logo Loader -->
     <div id="noor-loader" aria-label="Loading noor-smart">
-      <img src="/assets/aistudio/file_00000000f4048243ba9bda2ad82b443b_30238ddb.png" alt="noor-smart" class="noor-loader-logo">
+      <img src="/src/assets/images/nuur-loader-stabilized.gif" width="384" height="253" alt="noor-smart" class="noor-loader-logo">
     </div>
 
     <!-- 1. Fixed navigation bar -->

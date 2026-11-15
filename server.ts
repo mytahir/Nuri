@@ -418,6 +418,14 @@ async function createApp() {
       appType: 'spa',
     });
     if (hmrDisabled) {
+      app.get('/@vite-plugin-pwa/pwa-entry-point-loaded', (_req, res) => {
+        res
+          .status(200)
+          .set('Content-Type', 'application/javascript; charset=utf-8')
+          .set('Cache-Control', 'no-store')
+          .send('export default function registerDevSW() {}\n');
+      });
+
       app.get('/@vite/client', async (_req, res, next) => {
         try {
           const transformed = await vite.transformRequest('/@vite/client');
@@ -433,6 +441,10 @@ async function createApp() {
             .replace(
               'setupForwardConsoleHandler(transport, forwardConsole);',
               '/* forwardConsole disabled via DISABLE_HMR=true */'
+            )
+            .replace(
+              'throw new SendBeforeConnectError("send was called before connect");',
+              'return; /* HMR send disabled via DISABLE_HMR=true */'
             );
           res
             .status(200)
