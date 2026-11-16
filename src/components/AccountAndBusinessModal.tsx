@@ -9,20 +9,27 @@ import {
   Building2,
   Camera,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
   Edit3,
   ExternalLink,
+  Eye,
+  FlipHorizontal2,
   ImagePlus,
   Layers,
   Loader2,
   LogOut,
   Mail,
   MapPin,
+  Maximize2,
   Phone,
+  RotateCcw,
   Ruler,
   Send,
+  Settings,
+  SlidersHorizontal,
   Sparkles,
   Store,
   Upload,
@@ -32,11 +39,14 @@ import {
 } from 'lucide-react';
 import {
   AccountType,
+  AiPlacementItem,
   BUSINESS_CATEGORIES,
   BusinessCategory,
+  DecorationStylePreset,
   ForegroundNotificationBanner,
   NotificationPreferences,
   RegisteredBusiness,
+  RoomAtmospherePlan,
   StoreClientRequest,
   StoreRequestStatus,
   UploadedMaterialItem,
@@ -45,11 +55,14 @@ import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   FIREBASE_AUTH_SETTINGS_URL,
   FIREBASE_PROJECT_ID,
+  compressProfileAvatarFile,
   getMyBusinessProfile,
   getUserAccountType,
   getUserNotificationPreferences,
+  getUserProfilePhotoState,
   listRegisteredBusinesses,
   saveBusinessProfile,
+  saveUserCustomPhoto,
   saveUserNotificationPreferences,
   sendBusinessDesignQuote,
   signInCustomerWithGoogle,
@@ -60,6 +73,7 @@ import {
   updateStoreRequestStatus,
 } from '../services/firebaseService';
 import {
+  DECORATION_STYLE_PRESETS,
   formatNaira,
   processGalleryMaterialFile,
   renderPlacedRoomComposite,
@@ -139,6 +153,16 @@ export const AccountAndBusinessModal: React.FC = () => {
   const [galleryMaterials, setGalleryMaterials] = useState<UploadedMaterialItem[]>([]);
   const [generatedPreviewUrl, setGeneratedPreviewUrl] = useState<string | null>(null);
   const [designSummary, setDesignSummary] = useState<string | null>(null);
+  const [fitAnalysis, setFitAnalysis] = useState<string | null>(null);
+  const [decorationStyle, setDecorationStyle] = useState<DecorationStylePreset>('modern-warm');
+  const [aiInstruction, setAiInstruction] = useState('');
+  const [beautifyEmptyRoom, setBeautifyEmptyRoom] = useState(true);
+  const [aiPlacements, setAiPlacements] = useState<AiPlacementItem[]>([]);
+  const [aiRoomAtmosphere, setAiRoomAtmosphere] = useState<RoomAtmospherePlan | undefined>(
+    undefined
+  );
+  const [selectedPlacementIdx, setSelectedPlacementIdx] = useState(0);
+  const [showOriginalCompare, setShowOriginalCompare] = useState(false);
   const [isGeneratingPlace, setIsGeneratingPlace] = useState(false);
   const [priceNgnInput, setPriceNgnInput] = useState('');
   const [quoteNotesInput, setQuoteNotesInput] = useState('');
@@ -163,6 +187,19 @@ export const AccountAndBusinessModal: React.FC = () => {
   const seenStoreReqIdsRef = useRef<Set<string> | null>(null);
   const seenQuotedReqIdsRef = useRef<Set<string> | null>(null);
   const seenBannerKeysRef = useRef<Map<string, number>>(new Map());
+
+  // Customer Profile Photo & Settings Dropdown State
+  const [profilePhotoUrl, setProfilePhotoUrl] = useState<string | null>(null);
+  const [hasCustomPhoto, setHasCustomPhoto] = useState(false);
+  const [googlePhotoUrl, setGooglePhotoUrl] = useState<string | null>(null);
+  const [avatarImgError, setAvatarImgError] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoStatusMsg, setPhotoStatusMsg] = useState<string | null>(null);
+  const [isCustomerMenuOpen, setIsCustomerMenuOpen] = useState(false);
+  const [isCustomerAccountOpen, setIsCustomerAccountOpen] = useState(false);
+  const [isNotificationDropdownOpen, setIsNotificationDropdownOpen] = useState(false);
+  const customerMenuRef = useRef<HTMLDivElement | null>(null);
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const emitInAppToastOnce = useCallback((banner: ForegroundNotificationBanner) => {
     const key = `${banner.requestId || banner.title}:${banner.notificationType || 'msg'}`;
@@ -247,8 +284,53 @@ export const AccountAndBusinessModal: React.FC = () => {
     }
 
     if (!btn) return;
+    const iconEl = btn.querySelector('.ap-icon') as HTMLElement | null;
     const labelEl = btn.querySelector('.ap-label');
     const badgeEl = btn.querySelector('.ap-badge') as HTMLElement | null;
+
+    const renderDefaultUserSvg = (target: HTMLElement) => {
+      target.replaceChildren();
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('width', '14');
+      svg.setAttribute('height', '14');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '2');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      const path = document.createElementNS(svgNS, 'path');
+      path.setAttribute('d', 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2');
+      const circle = document.createElementNS(svgNS, 'circle');
+      circle.setAttribute('cx', '12');
+      circle.setAttribute('cy', '7');
+      circle.setAttribute('r', '4');
+      svg.appendChild(path);
+      svg.appendChild(circle);
+      target.appendChild(svg);
+    };
+
+    if (iconEl) {
+      const effectiveAvatar = user && !avatarImgError ? profilePhotoUrl || user.photoURL : null;
+      if (effectiveAvatar) {
+        const existingImg = iconEl.querySelector('img');
+        if (!existingImg || existingImg.getAttribute('src') !== effectiveAvatar) {
+          iconEl.replaceChildren();
+          const img = document.createElement('img');
+          img.src = effectiveAvatar;
+          img.alt = '';
+          img.referrerPolicy = 'no-referrer';
+          img.onerror = () => {
+            setAvatarImgError(true);
+            renderDefaultUserSvg(iconEl);
+          };
+          iconEl.appendChild(img);
+        }
+      } else if (!iconEl.querySelector('svg')) {
+        renderDefaultUserSvg(iconEl);
+      }
+    }
 
     if (!user) {
       if (labelEl) labelEl.textContent = 'Sign In';
@@ -283,7 +365,15 @@ export const AccountAndBusinessModal: React.FC = () => {
         badgeEl.style.display = 'none';
       }
     }
-  }, [user, accountType, businessProfile, unreadNewCount, customerQuoteBadgeCount]);
+  }, [
+    user,
+    accountType,
+    businessProfile,
+    unreadNewCount,
+    customerQuoteBadgeCount,
+    profilePhotoUrl,
+    avatarImgError,
+  ]);
 
   // Subscribe to Firebase auth state and load accountType / businessProfile
   useEffect(() => {
@@ -294,14 +384,33 @@ export const AccountAndBusinessModal: React.FC = () => {
         setBusinessProfile(null);
         setRegisteredBusinesses([]);
         setRequests([]);
+        setProfilePhotoUrl(null);
+        setHasCustomPhoto(false);
+        setGooglePhotoUrl(null);
+        setAvatarImgError(false);
+        setPhotoStatusMsg(null);
+        setIsCustomerMenuOpen(false);
+        setIsCustomerAccountOpen(false);
+        setIsNotificationDropdownOpen(false);
         return;
       }
+      setAvatarImgError(false);
+      setProfilePhotoUrl(u.photoURL || null);
+      setGooglePhotoUrl(u.photoURL || null);
       try {
         const type = await getUserAccountType(u.uid);
         setAccountType(type);
         const biz = await getMyBusinessProfile(u.uid);
         setBusinessProfile(biz);
         populateFormFromBusiness(biz, u);
+        getUserProfilePhotoState(u.uid, u.photoURL)
+          .then((photoState) => {
+            setProfilePhotoUrl(photoState.photoUrl);
+            setHasCustomPhoto(photoState.hasCustomPhoto);
+            setGooglePhotoUrl(photoState.googlePhotoUrl);
+            setAvatarImgError(false);
+          })
+          .catch(() => {});
         getUserNotificationPreferences(u.uid)
           .then((prefs) => {
             setNotifPrefs(prefs);
@@ -390,7 +499,7 @@ export const AccountAndBusinessModal: React.FC = () => {
           if (item.status === 'quoted' && !seenQuotedReqIdsRef.current.has(item.requestId)) {
             seenQuotedReqIdsRef.current.add(item.requestId);
             if (notifPrefsRef.current.orderQuotes) {
-              const title = `${item.businessName} sent your AI Design & Quote`;
+              const title = `${item.businessName} sent your Design & Quote`;
               const body = `Your ${item.roomType} quote (${formatNaira(item.quotedPriceNgn)}) is ready to view.`;
               emitInAppToastOnce({
                 id: `snap_${item.requestId}_${Date.now()}`,
@@ -616,6 +725,57 @@ export const AccountAndBusinessModal: React.FC = () => {
     }
   };
 
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !user) return;
+    setPhotoBusy(true);
+    setPhotoStatusMsg(null);
+    setErrorMsg(null);
+    try {
+      const compressed = await compressProfileAvatarFile(file);
+      const saved = await saveUserCustomPhoto(user, compressed);
+      setProfilePhotoUrl(saved.photoUrl);
+      setHasCustomPhoto(saved.hasCustomPhoto);
+      setGooglePhotoUrl(saved.googlePhotoUrl);
+      setAvatarImgError(false);
+      setPhotoStatusMsg('Profile photo updated.');
+      window.setTimeout(() => {
+        setPhotoStatusMsg((cur) => (cur === 'Profile photo updated.' ? null : cur));
+      }, 2600);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to update profile photo.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleResetToGooglePhoto = async () => {
+    if (!user) return;
+    setPhotoBusy(true);
+    setPhotoStatusMsg(null);
+    setErrorMsg(null);
+    try {
+      const saved = await saveUserCustomPhoto(user, null);
+      setProfilePhotoUrl(saved.photoUrl);
+      setHasCustomPhoto(saved.hasCustomPhoto);
+      setGooglePhotoUrl(saved.googlePhotoUrl);
+      setAvatarImgError(false);
+      setPhotoStatusMsg(
+        saved.googlePhotoUrl ? 'Restored Google profile photo.' : 'Custom photo removed.'
+      );
+      window.setTimeout(() => {
+        setPhotoStatusMsg((cur) =>
+          cur === 'Restored Google profile photo.' || cur === 'Custom photo removed.' ? null : cur
+        );
+      }, 2600);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to reset profile photo.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   // Listen for clicks on #account-portal-btn and custom window event 'nuur:open-auth'
   useEffect(() => {
     const openPortal = (detail?: OpenAuthDetail) => {
@@ -645,6 +805,9 @@ export const AccountAndBusinessModal: React.FC = () => {
       } else {
         setView('choose');
       }
+      setIsCustomerMenuOpen(false);
+      setIsCustomerAccountOpen(false);
+      setIsNotificationDropdownOpen(false);
       setIsOpen(true);
     };
 
@@ -671,6 +834,23 @@ export const AccountAndBusinessModal: React.FC = () => {
     };
   }, [user, accountType, businessProfile, requests]);
 
+  // Close Customer dropdown on outside click
+  useEffect(() => {
+    if (!isCustomerMenuOpen) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node | null;
+      if (customerMenuRef.current && target && !customerMenuRef.current.contains(target)) {
+        setIsCustomerMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+    };
+  }, [isCustomerMenuOpen]);
+
   // Escape key support
   useEffect(() => {
     if (!isOpen) return;
@@ -678,6 +858,8 @@ export const AccountAndBusinessModal: React.FC = () => {
       if (e.key === 'Escape') {
         if (zoomedPhoto) {
           setZoomedPhoto(null);
+        } else if (isCustomerMenuOpen) {
+          setIsCustomerMenuOpen(false);
         } else {
           setIsOpen(false);
         }
@@ -685,7 +867,7 @@ export const AccountAndBusinessModal: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, zoomedPhoto]);
+  }, [isOpen, zoomedPhoto, isCustomerMenuOpen]);
 
   const handleGoogleSignInOption = async (chosenType: AccountType) => {
     setErrorMsg(null);
@@ -694,6 +876,17 @@ export const AccountAndBusinessModal: React.FC = () => {
       const signedUser = await signInCustomerWithGoogle(chosenType);
       setUser(signedUser);
       setAccountType(chosenType);
+      setAvatarImgError(false);
+      setProfilePhotoUrl(signedUser.photoURL || null);
+      setGooglePhotoUrl(signedUser.photoURL || null);
+      getUserProfilePhotoState(signedUser.uid, signedUser.photoURL)
+        .then((photoState) => {
+          setProfilePhotoUrl(photoState.photoUrl);
+          setHasCustomPhoto(photoState.hasCustomPhoto);
+          setGooglePhotoUrl(photoState.googlePhotoUrl);
+          setAvatarImgError(false);
+        })
+        .catch(() => {});
       window.dispatchEvent(new CustomEvent('nuur:auth-changed', { detail: { accountType: chosenType } }));
 
       if (chosenType === 'business') {
@@ -773,6 +966,14 @@ export const AccountAndBusinessModal: React.FC = () => {
     setUser(null);
     setBusinessProfile(null);
     setAccountType('client');
+    setProfilePhotoUrl(null);
+    setHasCustomPhoto(false);
+    setGooglePhotoUrl(null);
+    setAvatarImgError(false);
+    setPhotoStatusMsg(null);
+    setIsCustomerMenuOpen(false);
+    setIsCustomerAccountOpen(false);
+    setIsNotificationDropdownOpen(false);
     setView('choose');
     window.dispatchEvent(new CustomEvent('nuur:auth-changed', { detail: { accountType: null } }));
   };
@@ -805,6 +1006,12 @@ export const AccountAndBusinessModal: React.FC = () => {
   useEffect(() => {
     setSelectedRoomPhotoIdx(0);
     setDesignSummary(null);
+    setFitAnalysis(null);
+    setAiPlacements([]);
+    setAiRoomAtmosphere(undefined);
+    setSelectedPlacementIdx(0);
+    setShowOriginalCompare(false);
+    setAiInstruction('');
     setQuoteSavedBanner(null);
     if (!activeFrontRequest) {
       setGalleryMaterials([]);
@@ -897,6 +1104,41 @@ export const AccountAndBusinessModal: React.FC = () => {
     setGalleryMaterials((prev) => prev.filter((m) => m.materialId !== materialId));
   };
 
+  const rerenderCompositeLive = async (
+    req: StoreClientRequest,
+    nextPlacements: AiPlacementItem[],
+    nextAtmo = aiRoomAtmosphere,
+    nextStyle = decorationStyle,
+    nextBeautify = beautifyEmptyRoom
+  ) => {
+    const roomPhoto = req.photoPreviews?.[selectedRoomPhotoIdx] || req.photoPreviews?.[0];
+    if (!roomPhoto || nextPlacements.length === 0) return;
+    setAiPlacements(nextPlacements);
+    try {
+      const compositeDataUrl = await renderPlacedRoomComposite({
+        roomPhotoDataUrl: roomPhoto.dataUrl,
+        items: galleryMaterials,
+        placements: nextPlacements,
+        roomAtmosphere: nextAtmo,
+        stylePreset: nextStyle,
+        beautifyEmptyRoom: nextBeautify,
+      });
+      setGeneratedPreviewUrl(compositeDataUrl);
+    } catch {
+      // ignore transient canvas re-render issue
+    }
+  };
+
+  const handleUpdatePlacementField = (
+    req: StoreClientRequest,
+    idx: number,
+    updater: (cur: AiPlacementItem) => AiPlacementItem
+  ) => {
+    if (idx < 0 || idx >= aiPlacements.length) return;
+    const next = aiPlacements.map((p, i) => (i === idx ? updater(p) : p));
+    void rerenderCompositeLive(req, next);
+  };
+
   const handleGenerateCustomerPlaceWithItems = async (req: StoreClientRequest) => {
     const roomPhoto = req.photoPreviews?.[selectedRoomPhotoIdx] || req.photoPreviews?.[0];
     if (!roomPhoto) {
@@ -904,19 +1146,25 @@ export const AccountAndBusinessModal: React.FC = () => {
       return;
     }
     if (galleryMaterials.length === 0) {
-      setErrorMsg('Please upload at least 1 item from your Gallery first (e.g. kitchenware or flask).');
+      setErrorMsg('Please upload at least 1 item from your Gallery first (e.g. furniture, sofa, or cookware).');
       return;
     }
 
     setErrorMsg(null);
     setQuoteSavedBanner(null);
+    setShowOriginalCompare(false);
     setIsGeneratingPlace(true);
     try {
       const aiPlan = await requestAiSpatialPlacement({
         roomPhotoDataUrl: roomPhoto.dataUrl,
         roomType: req.roomType,
+        selectedProductLine: req.selectedProductLine,
+        customerNotes: req.notes,
         lengthM: req.lengthM,
         widthM: req.widthM,
+        ceilingHeightM: req.ceilingHeightM,
+        decorationStyle,
+        businessInstruction: aiInstruction,
         items: galleryMaterials,
       });
 
@@ -924,15 +1172,22 @@ export const AccountAndBusinessModal: React.FC = () => {
         roomPhotoDataUrl: roomPhoto.dataUrl,
         items: galleryMaterials,
         placements: aiPlan.placements,
+        roomAtmosphere: aiPlan.roomAtmosphere,
+        stylePreset: decorationStyle,
+        beautifyEmptyRoom,
       });
 
+      setAiPlacements(aiPlan.placements);
+      setAiRoomAtmosphere(aiPlan.roomAtmosphere);
+      setSelectedPlacementIdx(0);
       setGeneratedPreviewUrl(compositeDataUrl);
       setDesignSummary(aiPlan.designSummary);
+      setFitAnalysis(aiPlan.fitAnalysis || null);
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'Failed to generate AI room placement with your uploaded items.'
+          : 'Failed to generate AI room decoration with your uploaded items.'
       );
     } finally {
       setIsGeneratingPlace(false);
@@ -1062,15 +1317,373 @@ export const AccountAndBusinessModal: React.FC = () => {
       >
         {/* Top Portal Chrome */}
         <div className="sticky top-0 z-30 flex items-center justify-between border-b border-[#e3dfd3] bg-white/95 px-5 py-3.5 backdrop-blur-md sm:px-7">
-          <div className="flex items-center gap-3">
+          <div className="relative flex items-center gap-3" ref={customerMenuRef}>
             {view === 'business-home' || view === 'business-form' ? (
               <span className="rounded-lg bg-[#141a4a] px-2.5 py-0.5 text-[11px] font-semibold text-[#f7d23a]">
                 Business
               </span>
-            ) : view === 'client-home' ? (
-              <span className="rounded-lg bg-[#f4f2eb] px-2.5 py-0.5 text-[11px] font-semibold text-[#141a4a]">
-                Customer
-              </span>
+            ) : view === 'client-home' && user ? (
+              <>
+                <button
+                  type="button"
+                  aria-expanded={isCustomerMenuOpen}
+                  aria-haspopup="true"
+                  onClick={() => setIsCustomerMenuOpen((prev) => !prev)}
+                  className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    isCustomerMenuOpen
+                      ? 'border-[#141a4a] bg-[#141a4a] text-white shadow-sm'
+                      : 'border-[#dcd8cc] bg-[#f4f2eb] text-[#141a4a] hover:border-[#141a4a]/40'
+                  }`}
+                >
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#141a4a] text-[#f7d23a]">
+                    {(profilePhotoUrl || user.photoURL) && !avatarImgError ? (
+                      <img
+                        src={profilePhotoUrl || user.photoURL || ''}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        onError={() => setAvatarImgError(true)}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <UserCheck className="h-3 w-3" />
+                    )}
+                  </span>
+                  <span>Customer</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                      isCustomerMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {isCustomerMenuOpen && (
+                  <div className="absolute left-0 top-full z-40 mt-2 max-h-[70vh] w-[min(calc(100vw-3.5rem),440px)] overflow-y-auto rounded-2xl border border-[#dcd8cc] bg-white p-4 shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-[#eeece5] pb-3">
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f4f2eb] text-[#141a4a]">
+                          <Settings className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-semibold text-[#141a4a]">Settings</h4>
+                          <p className="text-[11px] text-[#555977]">
+                            Account profile and notification preferences
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsCustomerMenuOpen(false)}
+                        aria-label="Close customer settings"
+                        className="rounded-lg p-1 text-[#555977] transition hover:bg-[#f4f2eb] hover:text-[#141a4a]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="mt-3 space-y-3">
+                      {/* Dropdown 1: noor-smart Customer Account */}
+                      <div className="overflow-hidden rounded-2xl border border-[#e3dfd3] bg-[#faf8f2]">
+                        <button
+                          type="button"
+                          aria-expanded={isCustomerAccountOpen}
+                          onClick={() => setIsCustomerAccountOpen((prev) => !prev)}
+                          className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition hover:bg-[#f4f1e6]"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#dcd8cc] bg-[#141a4a] text-[#f7d23a]">
+                              {(profilePhotoUrl || user.photoURL) && !avatarImgError ? (
+                                <img
+                                  src={profilePhotoUrl || user.photoURL || ''}
+                                  alt=""
+                                  referrerPolicy="no-referrer"
+                                  onError={() => setAvatarImgError(true)}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <UserCheck className="h-4 w-4" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#3a49c9]">
+                                noor-smart Customer Account
+                              </div>
+                              <div className="truncate text-xs font-medium text-[#555977]">
+                                {user.displayName || 'noor-smart Customer'} · {user.email}
+                              </div>
+                            </div>
+                          </div>
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-[#141a4a] transition-transform duration-200 ${
+                              isCustomerAccountOpen ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+
+                        {isCustomerAccountOpen && (
+                          <div className="border-t border-[#e3dfd3] bg-white p-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <div className="flex items-center gap-3">
+                                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#dcd8cc] bg-[#141a4a] text-[#f7d23a]">
+                                  {(profilePhotoUrl || user.photoURL) && !avatarImgError ? (
+                                    <img
+                                      src={profilePhotoUrl || user.photoURL || ''}
+                                      alt={user.displayName || 'Customer avatar'}
+                                      referrerPolicy="no-referrer"
+                                      onError={() => setAvatarImgError(true)}
+                                      className="h-full w-full object-cover"
+                                    />
+                                  ) : (
+                                    <UserCheck className="h-5 w-5" />
+                                  )}
+                                </div>
+                                <div>
+                                  <div className="text-xs font-semibold text-[#141a4a]">
+                                    Profile Picture
+                                  </div>
+                                  <div className="text-[11px] text-[#555977]">
+                                    {hasCustomPhoto
+                                      ? 'Custom uploaded photo active'
+                                      : user.photoURL
+                                        ? 'Synced from your Google account'
+                                        : 'Default customer icon'}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={photoBusy}
+                                  onClick={() => avatarFileInputRef.current?.click()}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#141a4a] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#232c75] disabled:opacity-50"
+                                >
+                                  {photoBusy ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Upload className="h-3.5 w-3.5 text-[#f7d23a]" />
+                                  )}
+                                  Change Photo
+                                </button>
+
+                                {hasCustomPhoto && (
+                                  <button
+                                    type="button"
+                                    disabled={photoBusy}
+                                    onClick={handleResetToGooglePhoto}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#dcd8cc] bg-white px-3 py-1.5 text-xs font-semibold text-[#141a4a] transition hover:bg-[#faf8f2] disabled:opacity-50"
+                                  >
+                                    <RotateCcw className="h-3.5 w-3.5" />
+                                    {googlePhotoUrl || user.photoURL
+                                      ? 'Use Google Photo'
+                                      : 'Remove Photo'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {photoStatusMsg && (
+                              <div className="mt-2 text-[11px] font-medium text-emerald-700">
+                                {photoStatusMsg}
+                              </div>
+                            )}
+
+                            <div className="mt-3 grid gap-2 rounded-xl border border-[#eeece5] bg-[#faf8f2] p-3 text-xs sm:grid-cols-2">
+                              <div>
+                                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#555977]">
+                                  Account Name
+                                </div>
+                                <div className="mt-0.5 font-medium text-[#141a4a]">
+                                  {user.displayName || 'noor-smart Customer'}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#555977]">
+                                  Email Address
+                                </div>
+                                <div className="mt-0.5 truncate font-medium text-[#141a4a]">
+                                  {user.email}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Dropdown 2: Notifications (with Bell) */}
+                      <div className="overflow-hidden rounded-2xl border border-[#e3dfd3] bg-[#faf8f2]">
+                        <button
+                          type="button"
+                          aria-expanded={isNotificationDropdownOpen}
+                          onClick={() => setIsNotificationDropdownOpen((prev) => !prev)}
+                          className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition hover:bg-[#f4f1e6]"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#141a4a] text-[#f7d23a]">
+                              {pushActive ? (
+                                <BellRing className="h-4 w-4" />
+                              ) : (
+                                <Bell className="h-4 w-4" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#3a49c9]">
+                                  Notifications
+                                </span>
+                                {prefsSaving && (
+                                  <span className="text-[10px] font-medium text-[#555977]">
+                                    Saving…
+                                  </span>
+                                )}
+                                {!prefsSaving && prefsSavedBanner && (
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    {prefsSavedBanner}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="truncate text-xs font-medium text-[#555977]">
+                                {pushActive
+                                  ? 'FCM push active · Alert preferences'
+                                  : 'Device alerts & category preferences'}
+                              </div>
+                            </div>
+                          </div>
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-[#141a4a] transition-transform duration-200 ${
+                              isNotificationDropdownOpen ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+
+                        {isNotificationDropdownOpen && (
+                          <div className="space-y-3 border-t border-[#e3dfd3] bg-white p-3.5">
+                            <div className="text-[11px] text-[#555977]">
+                              {!pushSupported
+                                ? 'Push alerts are not supported in this browser.'
+                                : !pushActive && isEmbeddedIframeContext()
+                                  ? 'Embedded preview frames block notification permissions — open in a full browser tab to enable push alerts.'
+                                  : pushPermission === 'denied'
+                                    ? 'Blocked in browser settings — allow notifications to receive FCM alerts.'
+                                    : pushActive
+                                      ? 'FCM push active on this device. Customize your categories below.'
+                                      : 'Enable device push alerts and choose which updates you want to receive.'}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {!pushActive &&
+                                isEmbeddedIframeContext() &&
+                                typeof window !== 'undefined' && (
+                                  <a
+                                    href={window.location.href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#141a4a] px-3 py-1.5 text-xs font-semibold text-[#f7d23a] hover:bg-[#232c75]"
+                                  >
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                    Open Full Tab
+                                  </a>
+                                )}
+                              {pushActive && (
+                                <button
+                                  type="button"
+                                  disabled={pushBusy}
+                                  onClick={handleSendTestPush}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#141a4a] px-3 py-1.5 text-xs font-semibold text-[#f7d23a] hover:bg-[#232c75] disabled:opacity-50"
+                                >
+                                  {pushBusy ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Send className="h-3.5 w-3.5" />
+                                  )}
+                                  Send Test Push
+                                </button>
+                              )}
+                              {pushSupported && pushPermission !== 'denied' && (
+                                <button
+                                  type="button"
+                                  disabled={pushBusy}
+                                  onClick={
+                                    pushActive
+                                      ? handleDisablePushNotifications
+                                      : handleEnablePushNotifications
+                                  }
+                                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                                    pushActive
+                                      ? 'border border-[#dcd8cc] bg-white text-[#141a4a] hover:bg-[#f4f2eb]'
+                                      : 'bg-[#141a4a] text-[#f7d23a] hover:bg-[#232c75]'
+                                  }`}
+                                >
+                                  {pushBusy ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : pushActive ? (
+                                    <BellOff className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <BellRing className="h-3.5 w-3.5" />
+                                  )}
+                                  {pushBusy
+                                    ? 'Updating…'
+                                    : pushActive
+                                      ? 'Pause Alerts'
+                                      : 'Enable Push Alerts'}
+                                </button>
+                              )}
+                            </div>
+
+                            {pushStatusMsg && (
+                              <p className="text-[11px] font-medium text-[#3a49c9]">
+                                {pushStatusMsg}
+                              </p>
+                            )}
+
+                            <div className="space-y-3">
+                              <div className="space-y-2 rounded-xl border border-[#e3dfd3] bg-[#faf8f2] p-3">
+                                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#3a49c9]">
+                                  Order &amp; Quote Updates
+                                </div>
+                                <PreferenceToggleRow
+                                  label="AI Previews & ₦ Quotes"
+                                  description="Alerts when a store sends your staged room design and price quote."
+                                  checked={notifPrefs.orderQuotes}
+                                  disabled={prefsSaving}
+                                  onToggle={() => handleToggleNotifPref('orderQuotes')}
+                                />
+                                <PreferenceToggleRow
+                                  label="Request & Order Status"
+                                  description="Alerts when a store reviews your scan or updates request progress."
+                                  checked={notifPrefs.orderStatus}
+                                  disabled={prefsSaving}
+                                  onToggle={() => handleToggleNotifPref('orderStatus')}
+                                />
+                              </div>
+
+                              <div className="space-y-2 rounded-xl border border-[#e3dfd3] bg-[#faf8f2] p-3">
+                                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#3a49c9]">
+                                  Promotional Updates
+                                </div>
+                                <PreferenceToggleRow
+                                  label="Seasonal Offers & Deals"
+                                  description="Curated discounts, store launches, and kitchenware bundle offers."
+                                  checked={notifPrefs.promoOffers}
+                                  disabled={prefsSaving}
+                                  onToggle={() => handleToggleNotifPref('promoOffers')}
+                                />
+                                <PreferenceToggleRow
+                                  label="Restocks & New Drops"
+                                  description="Notifications when signature cookware or living collections restock."
+                                  checked={notifPrefs.promoRestocks}
+                                  disabled={prefsSaving}
+                                  onToggle={() => handleToggleNotifPref('promoRestocks')}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
             ) : (
               <span className="rounded-lg bg-[#f4f2eb] px-2.5 py-0.5 text-[11px] font-semibold text-[#141a4a]">
                 Accounts
@@ -1270,30 +1883,32 @@ export const AccountAndBusinessModal: React.FC = () => {
             </div>
           )}
 
-          {/* VIEW 2: CUSTOMER ACCOUNT HOME */}
+          {/* VIEW 2: CUSTOMER ORDERS HOME (Settings moved to upper-left Customer dropdown) */}
           {view === 'client-home' && user && (
-            <div className="mx-auto max-w-2xl space-y-5">
-              <div className="rounded-2xl border border-[#e3dfd3] bg-white p-5">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#141a4a] text-[#f7d23a]">
-                    <UserCheck className="h-5 w-5" />
-                  </div>
+            <div
+              className={`mx-auto max-w-2xl space-y-4 ${
+                isCustomerMenuOpen ? 'min-h-[380px]' : ''
+              }`}
+            >
+              <input
+                ref={avatarFileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleAvatarFileChange}
+              />
+
+              {/* Customer Orders & Incoming Business AI Visualizations + Naira Quotes */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                   <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#3a49c9]">
-                      noor-smart Customer Account
-                    </div>
-                    <h3 className="text-base font-semibold text-[#141a4a]">
-                      {user.displayName || 'noor-smart Customer'}
-                    </h3>
-                    <div className="text-xs text-[#555977]">{user.email}</div>
+                    <h4 className="text-base font-semibold text-[#141a4a]">
+                      Your Orders &amp; Store Quotes ({customerRequests.length})
+                    </h4>
+                    <span className="text-[11px] font-semibold text-[#3a49c9]">
+                      Nigerian Naira (₦)
+                    </span>
                   </div>
-                </div>
-
-                <p className="mt-3 text-xs leading-relaxed text-[#555977]">
-                  Your account is ready. Open the Smart Camera to scan your room, inspect your 2D floor plan, and select any Registered Store to receive AI room previews &amp; quotes in Nigerian Naira (₦).
-                </p>
-
-                <div className="mt-4 flex flex-wrap gap-2.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -1301,176 +1916,31 @@ export const AccountAndBusinessModal: React.FC = () => {
                       const fab = document.getElementById('smart-cam-fab');
                       if (fab) fab.click();
                     }}
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#141a4a] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#232c75]"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#141a4a] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#232c75]"
                   >
-                    <Camera className="h-4 w-4 text-[#f7d23a]" />
-                    Open Smart Camera
+                    <Camera className="h-3.5 w-3.5 text-[#f7d23a]" />
+                    New Room Scan
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleGoogleSignInOption('business')}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dcd8cc] px-4 py-2.5 text-xs font-semibold text-[#141a4a] hover:bg-[#faf8f2]"
-                  >
-                    <Store className="h-4 w-4" />
-                    Switch to noor-smart Business
-                  </button>
-                </div>
-
-                {/* Customer FCM Notification Preferences Panel */}
-                <div className="mt-4 rounded-2xl border border-[#e3dfd3] bg-[#faf8f2] p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#141a4a] text-[#f7d23a]">
-                        {pushActive ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-[#141a4a]">
-                            Notification Preferences
-                          </span>
-                          {prefsSaving && (
-                            <span className="text-[10px] font-medium text-[#555977]">Saving…</span>
-                          )}
-                          {!prefsSaving && prefsSavedBanner && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
-                              <CheckCircle2 className="h-3 w-3" />
-                              {prefsSavedBanner}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-[#555977]">
-                          {!pushSupported
-                            ? 'Push alerts are not supported in this browser.'
-                            : !pushActive && isEmbeddedIframeContext()
-                              ? 'Embedded preview frames block notification permissions — open in a full browser tab to enable push alerts.'
-                              : pushPermission === 'denied'
-                                ? 'Blocked in browser settings — allow notifications to receive FCM alerts.'
-                                : pushActive
-                                  ? 'FCM push active on this device. Customize your categories below.'
-                                  : 'Enable device push alerts and choose which updates you want to receive.'}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {!pushActive && isEmbeddedIframeContext() && typeof window !== 'undefined' && (
-                        <a
-                          href={window.location.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#141a4a] px-3 py-1.5 text-xs font-semibold text-[#f7d23a] hover:bg-[#232c75]"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          Open Full Tab
-                        </a>
-                      )}
-                      {pushActive && (
-                        <button
-                          type="button"
-                          disabled={pushBusy}
-                          onClick={handleSendTestPush}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#141a4a] px-3 py-1.5 text-xs font-semibold text-[#f7d23a] hover:bg-[#232c75] disabled:opacity-50"
-                        >
-                          {pushBusy ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Send className="h-3.5 w-3.5" />
-                          )}
-                          Send Test Push
-                        </button>
-                      )}
-                      {pushSupported && pushPermission !== 'denied' && (
-                        <button
-                          type="button"
-                          disabled={pushBusy}
-                          onClick={
-                            pushActive ? handleDisablePushNotifications : handleEnablePushNotifications
-                          }
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
-                            pushActive
-                              ? 'border border-[#dcd8cc] bg-white text-[#141a4a] hover:bg-[#f4f2eb]'
-                              : 'bg-[#141a4a] text-[#f7d23a] hover:bg-[#232c75]'
-                          }`}
-                        >
-                          {pushBusy ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : pushActive ? (
-                            <BellOff className="h-3.5 w-3.5" />
-                          ) : (
-                            <BellRing className="h-3.5 w-3.5" />
-                          )}
-                          {pushBusy
-                            ? 'Updating…'
-                            : pushActive
-                              ? 'Pause Alerts'
-                              : 'Enable Push Alerts'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {pushStatusMsg && (
-                    <p className="mt-2 text-[11px] font-medium text-[#3a49c9]">{pushStatusMsg}</p>
-                  )}
-
-                  {/* Toggle Groups: Order Updates & Promotional Updates */}
-                  <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
-                    <div className="space-y-2 rounded-xl border border-[#e3dfd3] bg-white p-3">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#3a49c9]">
-                        Order &amp; Quote Updates
-                      </div>
-                      <PreferenceToggleRow
-                        label="AI Previews & ₦ Quotes"
-                        description="Alerts when a store sends your staged room design and price quote."
-                        checked={notifPrefs.orderQuotes}
-                        disabled={prefsSaving}
-                        onToggle={() => handleToggleNotifPref('orderQuotes')}
-                      />
-                      <PreferenceToggleRow
-                        label="Request & Order Status"
-                        description="Alerts when a store reviews your scan or updates request progress."
-                        checked={notifPrefs.orderStatus}
-                        disabled={prefsSaving}
-                        onToggle={() => handleToggleNotifPref('orderStatus')}
-                      />
-                    </div>
-
-                    <div className="space-y-2 rounded-xl border border-[#e3dfd3] bg-white p-3">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#3a49c9]">
-                        Promotional Updates
-                      </div>
-                      <PreferenceToggleRow
-                        label="Seasonal Offers & Deals"
-                        description="Curated discounts, store launches, and kitchenware bundle offers."
-                        checked={notifPrefs.promoOffers}
-                        disabled={prefsSaving}
-                        onToggle={() => handleToggleNotifPref('promoOffers')}
-                      />
-                      <PreferenceToggleRow
-                        label="Restocks & New Drops"
-                        description="Notifications when signature cookware or living collections restock."
-                        checked={notifPrefs.promoRestocks}
-                        disabled={prefsSaving}
-                        onToggle={() => handleToggleNotifPref('promoRestocks')}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Customer Sent Store Requests & Incoming Business AI Visualizations + Naira Quotes */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between px-1">
-                  <h4 className="text-sm font-semibold text-[#141a4a]">
-                    Your Store Requests &amp; AI Quotes ({customerRequests.length})
-                  </h4>
-                  <span className="text-[11px] font-semibold text-[#3a49c9]">
-                    Nigerian Naira (₦)
-                  </span>
                 </div>
 
                 {customerRequests.length === 0 ? (
-                  <p className="rounded-2xl border border-[#e3dfd3] bg-white p-5 text-xs text-[#555977]">
-                    No store requests yet. Scan a room with Smart Camera and select a Registered Store to receive an AI-staged visualization and price quote in ₦.
-                  </p>
+                  <div className="rounded-2xl border border-[#e3dfd3] bg-white p-6 text-center">
+                    <p className="text-xs leading-relaxed text-[#555977]">
+                      No orders or store requests yet. Scan a room with Smart Camera and select a Registered Store to receive an AI-staged visualization and price quote in ₦.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsOpen(false);
+                        const fab = document.getElementById('smart-cam-fab');
+                        if (fab) fab.click();
+                      }}
+                      className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#141a4a] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#232c75]"
+                    >
+                      <Camera className="h-4 w-4 text-[#f7d23a]" />
+                      Open Smart Camera
+                    </button>
+                  </div>
                 ) : (
                   <div className="space-y-4">
                     {customerRequests.map((req) => (
@@ -1517,7 +1987,7 @@ export const AccountAndBusinessModal: React.FC = () => {
                                 type="button"
                                 onClick={() =>
                                   setZoomedPhoto({
-                                    areaLabel: `${req.businessName} · AI Design (${formatNaira(req.quotedPriceNgn)})`,
+                                    areaLabel: `${req.businessName} · Design (${formatNaira(req.quotedPriceNgn)})`,
                                     dataUrl: req.generatedDesignImageUrl!,
                                   })
                                 }
@@ -2200,62 +2670,342 @@ export const AccountAndBusinessModal: React.FC = () => {
                                   )}
                                 </div>
 
-                                {/* Step 3: Generate AI Space with Uploaded Items */}
-                                <button
-                                  type="button"
-                                  disabled={
-                                    isGeneratingPlace ||
-                                    galleryMaterials.length === 0 ||
-                                    !req.photoPreviews ||
-                                    req.photoPreviews.length === 0
-                                  }
-                                  onClick={() => handleGenerateCustomerPlaceWithItems(req)}
-                                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#141a4a] px-4 py-2.5 text-xs font-semibold text-[#f7d23a] shadow-sm transition hover:bg-[#232c75] disabled:cursor-not-allowed disabled:opacity-45"
-                                >
-                                  {isGeneratingPlace ? (
-                                    <>
-                                      <Loader2 className="h-4 w-4 animate-spin" />
-                                      AI Generating Customer&apos;s Place with Items…
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Sparkles className="h-4 w-4" />
-                                      {generatedPreviewUrl
-                                        ? 'Regenerate Customer Place with Items (AI)'
-                                        : 'Generate Customer Place with Items (AI)'}
-                                    </>
-                                  )}
-                                </button>
+                                {/* Step 3: AI Room Decoration Style & Options */}
+                                <div className="space-y-2.5 rounded-2xl border border-[#e3dfd3] bg-[#faf8f2] p-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#555977]">
+                                      AI Room Decoration Style
+                                    </span>
+                                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#141a4a]">
+                                      <input
+                                        type="checkbox"
+                                        checked={beautifyEmptyRoom}
+                                        onChange={(e) => {
+                                          const checked = e.target.checked;
+                                          setBeautifyEmptyRoom(checked);
+                                          if (aiPlacements.length > 0) {
+                                            void rerenderCompositeLive(
+                                              req,
+                                              aiPlacements,
+                                              aiRoomAtmosphere,
+                                              decorationStyle,
+                                              checked
+                                            );
+                                          }
+                                        }}
+                                        className="h-3.5 w-3.5 accent-[#141a4a]"
+                                      />
+                                      Beautify empty walls, rug &amp; lighting
+                                    </label>
+                                  </div>
 
-                                {/* Generated AI Preview Result */}
+                                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                                    {DECORATION_STYLE_PRESETS.map((preset) => {
+                                      const active = decorationStyle === preset.id;
+                                      return (
+                                        <button
+                                          key={preset.id}
+                                          type="button"
+                                          onClick={() => {
+                                            setDecorationStyle(preset.id);
+                                            if (aiPlacements.length > 0) {
+                                              void rerenderCompositeLive(
+                                                req,
+                                                aiPlacements,
+                                                aiRoomAtmosphere,
+                                                preset.id,
+                                                beautifyEmptyRoom
+                                              );
+                                            }
+                                          }}
+                                          className={`rounded-xl border px-2.5 py-1.5 text-left transition ${
+                                            active
+                                              ? 'border-[#141a4a] bg-[#141a4a] text-[#f7d23a]'
+                                              : 'border-[#dcd8cc] bg-white text-[#141a4a] hover:border-[#141a4a]/40'
+                                          }`}
+                                        >
+                                          <div className="text-[11px] font-semibold">{preset.label}</div>
+                                          <div
+                                            className={`truncate text-[9px] ${
+                                              active ? 'text-white/80' : 'text-[#555977]'
+                                            }`}
+                                          >
+                                            {preset.hint}
+                                          </div>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+
+                                  <input
+                                    type="text"
+                                    maxLength={240}
+                                    value={aiInstruction}
+                                    onChange={(e) => setAiInstruction(e.target.value)}
+                                    placeholder="Optional decorator guide (e.g. Center sofa on back wall, table in front, warm light)"
+                                    className="w-full rounded-xl border border-[#dcd8cc] bg-white px-3 py-2 text-[11px] text-[#141a4a] outline-none focus:border-[#141a4a]"
+                                  />
+
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      isGeneratingPlace ||
+                                      galleryMaterials.length === 0 ||
+                                      !req.photoPreviews ||
+                                      req.photoPreviews.length === 0
+                                    }
+                                    onClick={() => handleGenerateCustomerPlaceWithItems(req)}
+                                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#141a4a] px-4 py-2.5 text-xs font-semibold text-[#f7d23a] shadow-sm transition hover:bg-[#232c75] disabled:cursor-not-allowed disabled:opacity-45"
+                                  >
+                                    {isGeneratingPlace ? (
+                                      <>
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                        AI Decorating Customer&apos;s Room with Your Items…
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Sparkles className="h-4 w-4" />
+                                        {generatedPreviewUrl
+                                          ? 'Regenerate AI Room Decoration'
+                                          : 'Decorate Customer Space with AI'}
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+
+                                {/* Generated AI Preview Result + Interactive Decorator Controls */}
                                 {generatedPreviewUrl && (
-                                  <div className="space-y-2 pt-1">
-                                    <div className="flex items-center justify-between text-[11px] font-semibold text-[#141a4a]">
-                                      <span>AI Generated Customer Space Preview</span>
-                                      <span className="text-[10px] text-emerald-700">
-                                        Tap image to zoom
+                                  <div className="space-y-2.5 pt-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[#141a4a]">
+                                      <span className="inline-flex items-center gap-1.5">
+                                        <Sparkles className="h-3.5 w-3.5 text-[#eab32e]" />
+                                        {showOriginalCompare
+                                          ? 'Original Customer Space (Before)'
+                                          : 'AI Decorated Customer Space (After)'}
                                       </span>
+                                      <div className="flex items-center gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => setShowOriginalCompare((prev) => !prev)}
+                                          className="inline-flex items-center gap-1 rounded-lg border border-[#dcd8cc] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#141a4a] hover:bg-[#f4f2eb]"
+                                        >
+                                          <Eye className="h-3 w-3" />
+                                          {showOriginalCompare ? 'Show AI Decorated' : 'Before / After'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setZoomedPhoto({
+                                              areaLabel: `${normalizeCustomerName(req.clientName)} · ${
+                                                showOriginalCompare
+                                                  ? `Original ${req.roomType}`
+                                                  : `AI Decorated ${req.roomType}`
+                                              }`,
+                                              dataUrl:
+                                                showOriginalCompare &&
+                                                (req.photoPreviews?.[selectedRoomPhotoIdx]?.dataUrl ||
+                                                  req.photoPreviews?.[0]?.dataUrl)
+                                                  ? req.photoPreviews?.[selectedRoomPhotoIdx]?.dataUrl ||
+                                                    req.photoPreviews[0].dataUrl
+                                                  : generatedPreviewUrl,
+                                            })
+                                          }
+                                          className="inline-flex items-center gap-1 rounded-lg bg-[#141a4a] px-2.5 py-1 text-[10px] font-semibold text-[#f7d23a] hover:bg-[#232c75]"
+                                        >
+                                          <Maximize2 className="h-3 w-3" />
+                                          Zoom
+                                        </button>
+                                      </div>
                                     </div>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setZoomedPhoto({
-                                          areaLabel: `${normalizeCustomerName(req.clientName)} · AI Staged ${req.roomType}`,
-                                          dataUrl: generatedPreviewUrl,
-                                        })
+
+                                    <div
+                                      onClick={(ev) => {
+                                        if (
+                                          showOriginalCompare ||
+                                          aiPlacements.length === 0 ||
+                                          selectedPlacementIdx >= aiPlacements.length
+                                        ) {
+                                          return;
+                                        }
+                                        const rect = ev.currentTarget.getBoundingClientRect();
+                                        if (rect.width <= 0 || rect.height <= 0) return;
+                                        const clickX = Math.min(
+                                          0.94,
+                                          Math.max(0.06, (ev.clientX - rect.left) / rect.width)
+                                        );
+                                        const clickY = Math.min(
+                                          0.96,
+                                          Math.max(0.26, (ev.clientY - rect.top) / rect.height)
+                                        );
+                                        handleUpdatePlacementField(req, selectedPlacementIdx, (cur) => ({
+                                          ...cur,
+                                          targetX: clickX,
+                                          targetY: clickY,
+                                        }));
+                                      }}
+                                      title={
+                                        !showOriginalCompare && aiPlacements.length > 0
+                                          ? 'Tap anywhere on the photo to place the selected item there'
+                                          : undefined
                                       }
-                                      className="block w-full overflow-hidden rounded-xl"
+                                      className={`relative overflow-hidden rounded-2xl border border-[#dcd8cc] bg-[#faf8f2] ${
+                                        !showOriginalCompare && aiPlacements.length > 0
+                                          ? 'cursor-crosshair'
+                                          : ''
+                                      }`}
                                     >
                                       <img
-                                        src={generatedPreviewUrl}
-                                        alt="AI staged customer room"
-                                        className="max-h-56 w-full object-cover"
+                                        src={
+                                          showOriginalCompare
+                                            ? req.photoPreviews?.[selectedRoomPhotoIdx]?.dataUrl ||
+                                              req.photoPreviews?.[0]?.dataUrl ||
+                                              generatedPreviewUrl
+                                            : generatedPreviewUrl
+                                        }
+                                        alt={
+                                          showOriginalCompare
+                                            ? 'Original customer room'
+                                            : 'AI decorated customer room'
+                                        }
+                                        className="max-h-72 w-full object-contain bg-[#10142c]/5"
                                       />
-                                    </button>
-                                    {designSummary && (
-                                      <p className="text-[11px] leading-relaxed text-[#555977]">
-                                        {designSummary}
-                                      </p>
+                                      {!showOriginalCompare && aiPlacements.length > 0 && (
+                                        <span className="pointer-events-none absolute bottom-2 left-2 rounded-lg bg-[#141a4a]/80 px-2 py-0.5 text-[10px] font-medium text-[#f7d23a] backdrop-blur-sm">
+                                          Tap image to reposition selected item
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    {/* Live Item Fine-Tune Bar (instant <25ms re-composite) */}
+                                    {!showOriginalCompare && aiPlacements.length > 0 && (
+                                      <div className="space-y-2 rounded-xl border border-[#e3dfd3] bg-[#faf8f2] p-2.5">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#555977]">
+                                            <SlidersHorizontal className="h-3 w-3 text-[#141a4a]" />
+                                            Fine-Tune Fit ({aiPlacements[selectedPlacementIdx]?.itemLabel || 'Item'})
+                                          </span>
+                                          <div className="flex flex-wrap gap-1">
+                                            {aiPlacements.map((pl, idx) => (
+                                              <button
+                                                key={`${pl.materialIndex}_${idx}`}
+                                                type="button"
+                                                onClick={() => setSelectedPlacementIdx(idx)}
+                                                className={`rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
+                                                  selectedPlacementIdx === idx
+                                                    ? 'bg-[#141a4a] text-[#f7d23a]'
+                                                    : 'border border-[#dcd8cc] bg-white text-[#141a4a]'
+                                                }`}
+                                              >
+                                                {pl.itemLabel}
+                                              </button>
+                                            ))}
+                                          </div>
+                                        </div>
+
+                                        {aiPlacements[selectedPlacementIdx] && (
+                                          <div className="grid gap-2 sm:grid-cols-3">
+                                            <label className="block text-[10px] font-medium text-[#555977]">
+                                              Scale ({Math.round(aiPlacements[selectedPlacementIdx].scaleWidthFraction * 100)}%)
+                                              <input
+                                                type="range"
+                                                min={0.1}
+                                                max={0.7}
+                                                step={0.02}
+                                                value={aiPlacements[selectedPlacementIdx].scaleWidthFraction}
+                                                onChange={(e) => {
+                                                  const v = Number(e.target.value);
+                                                  handleUpdatePlacementField(req, selectedPlacementIdx, (cur) => ({
+                                                    ...cur,
+                                                    scaleWidthFraction: v,
+                                                  }));
+                                                }}
+                                                className="mt-1 block w-full accent-[#141a4a]"
+                                              />
+                                            </label>
+
+                                            <label className="block text-[10px] font-medium text-[#555977]">
+                                              Wall Perspective Tilt ({Math.round((aiPlacements[selectedPlacementIdx].perspectiveSkewY || 0) * 100)})
+                                              <input
+                                                type="range"
+                                                min={-0.22}
+                                                max={0.22}
+                                                step={0.02}
+                                                value={aiPlacements[selectedPlacementIdx].perspectiveSkewY || 0}
+                                                onChange={(e) => {
+                                                  const v = Number(e.target.value);
+                                                  handleUpdatePlacementField(req, selectedPlacementIdx, (cur) => ({
+                                                    ...cur,
+                                                    perspectiveSkewY: v,
+                                                    perspectiveTaper: v * 0.45,
+                                                  }));
+                                                }}
+                                                className="mt-1 block w-full accent-[#141a4a]"
+                                              />
+                                            </label>
+
+                                            <div className="flex flex-wrap items-end gap-1.5">
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  handleUpdatePlacementField(req, selectedPlacementIdx, (cur) => ({
+                                                    ...cur,
+                                                    flipHorizontal: !cur.flipHorizontal,
+                                                  }))
+                                                }
+                                                className="inline-flex items-center gap-1 rounded-lg border border-[#dcd8cc] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#141a4a] hover:bg-[#f4f2eb]"
+                                              >
+                                                <FlipHorizontal2 className="h-3 w-3" />
+                                                Flip
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  handleUpdatePlacementField(req, selectedPlacementIdx, (cur) => ({
+                                                    ...cur,
+                                                    layerOrder: ((cur.layerOrder ?? 1) + 1) % 5,
+                                                  }))
+                                                }
+                                                className="inline-flex items-center gap-1 rounded-lg border border-[#dcd8cc] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#141a4a] hover:bg-[#f4f2eb]"
+                                              >
+                                                <Layers className="h-3 w-3" />
+                                                Layer ({aiPlacements[selectedPlacementIdx].layerOrder ?? 1})
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => handleGenerateCustomerPlaceWithItems(req)}
+                                                className="inline-flex items-center gap-1 rounded-lg border border-[#dcd8cc] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#141a4a] hover:bg-[#f4f2eb]"
+                                              >
+                                                <RotateCcw className="h-3 w-3" />
+                                                Reset AI
+                                              </button>
+                                            </div>
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+
+                                    {(designSummary || fitAnalysis) && (
+                                      <div className="space-y-1 rounded-xl border border-[#e3dfd3] bg-white p-2.5 text-[11px] text-[#555977]">
+                                        {designSummary && <p className="leading-relaxed">{designSummary}</p>}
+                                        {fitAnalysis && (
+                                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eeece5] pt-1.5">
+                                            <span className="font-medium text-[#141a4a]">
+                                              Spatial Fit: {fitAnalysis}
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setQuoteNotesInput((prev) =>
+                                                  prev.trim() ? prev : `${designSummary || ''} ${fitAnalysis}`.trim()
+                                                )
+                                              }
+                                              className="rounded-md bg-[#f4f2eb] px-2 py-0.5 text-[10px] font-semibold text-[#141a4a] hover:bg-[#eae5d7]"
+                                            >
+                                              Copy Fit Note to Quote
+                                            </button>
+                                          </div>
+                                        )}
+                                      </div>
                                     )}
                                   </div>
                                 )}
@@ -2317,12 +3067,12 @@ export const AccountAndBusinessModal: React.FC = () => {
                                   {isSendingQuote ? (
                                     <>
                                       <Loader2 className="h-4 w-4 animate-spin" />
-                                      Sending AI Design &amp; Quote…
+                                      Sending Design &amp; Quote…
                                     </>
                                   ) : (
                                     <>
                                       <Upload className="h-4 w-4" />
-                                      Send AI Design &amp; ₦ Quote to Customer
+                                      Send Design &amp; ₦ Quote to Customer
                                     </>
                                   )}
                                 </button>

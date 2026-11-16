@@ -4,7 +4,7 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { cert, getApps as getAdminApps, initializeApp as initializeAdminApp, App as AdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth, Auth as AdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore, Firestore as AdminFirestore } from 'firebase-admin/firestore';
@@ -383,8 +383,13 @@ async function createApp() {
     const body = (req.body || {}) as {
       roomPhotoDataUrl?: string;
       roomType?: string;
+      selectedProductLine?: string;
+      customerNotes?: string;
       lengthM?: number;
       widthM?: number;
+      ceilingHeightM?: number;
+      decorationStyle?: string;
+      businessInstruction?: string;
       items?: Array<{ label?: string; dataUrl?: string }>;
     };
 
@@ -408,6 +413,15 @@ async function createApp() {
       return;
     }
 
+    const styleMap: Record<string, string> = {
+      natural: 'Natural Fit — stay strictly true to existing room daylight, clean placement, and balanced scale.',
+      'modern-warm': 'Modern Warm — cozy warm architectural lighting, earthy neutral rug harmony, minimalist wall art accent.',
+      'luxury-minimal': 'Luxury Minimal — sculptural placement, crisp architectural contrast, subtle floor gloss reflection, gallery-grade balance.',
+      'cozy-lounge': 'Cozy Living — inviting conversational arrangement, soft lamp glow, textured rug & indoor botanical warmth.',
+    };
+    const styleDescription = styleMap[body.decorationStyle || 'natural'] || styleMap.natural;
+    const customNote = (body.businessInstruction || '').trim().slice(0, 320);
+
     try {
       const ai = new GoogleGenAI({
         apiKey,
@@ -421,12 +435,35 @@ async function createApp() {
       const parts: Array<{ inlineData: { mimeType: string; data: string } } | { text: string }> = [
         {
           text: [
-            'You are an interior & kitchen spatial staging computer-vision planner for NUUR.',
-            `Image #0 is the Customer's actual ${body.roomType || 'room'} photo (approx ${body.lengthM || 4}m x ${body.widthM || 3.5}m).`,
-            'The subsequent images are items uploaded from the Business Gallery (such as kitchenware, flasks, cookware, pots, lighting, or cushions).',
-            'Your task: determine the most natural, physically grounded surfaces inside Image #0 (countertop, kitchen island, table, shelf, floor zone, or wall table) to place each Gallery item so they look staged inside the Customer space without overlapping awkwardly or floating in mid-air.',
-            'Return normalized center coordinates targetX (0.12 to 0.88) and targetY (0.28 to 0.86) on Image #0, realistic relative width fraction scaleWidthFraction (0.11 to 0.34), slight perspective rotationDeg (-8 to 8), contact shadowIntensity (0.25 to 0.8), and ambient warmthShift (-12 to 12) matching the room lighting.',
-          ].join('\n'),
+            'You are an expert Architectural Interior Decorator & 3D Photorealistic Compositing Planner for noor-smart.',
+            `Image #0 is the Customer's actual ${body.roomType || 'room'} photo (physical dimensions: ${body.lengthM || 4}m long x ${body.widthM || 3.5}m wide x ${body.ceilingHeightM || 2.8}m ceiling).`,
+            body.selectedProductLine ? `Customer requested category: "${body.selectedProductLine}".` : '',
+            body.customerNotes ? `Customer notes: "${body.customerNotes}".` : '',
+            `Store aesthetic direction: ${styleDescription}`,
+            customNote ? `Store Decorator Special Instruction (follow this carefully): "${customNote}"` : '',
+            'Subsequent images (Item #0..N) are products/furniture/materials uploaded from the Store Gallery.',
+            '',
+            'Perform a complete architectural spatial, lighting, and item segmentation analysis:',
+            '1. ROOM GEOMETRY & LIGHTING (`roomAtmosphere`):',
+            '   - Detect `isEmptyOrSparseRoom` (true if bare floor/walls with minimal or no furniture).',
+            '   - Estimate `floorHorizonY` (0.35..0.75 where floor meets back wall) and vanishing point (`vanishingPointX`, `vanishingPointY`).',
+            '   - Estimate dominant light source direction `lightDirectionDeg` (-180..180; e.g. -55 if window is upper-left, 55 if upper-right, 0 if directly overhead/front) and `lightElevation` (0.25..0.85).',
+            '   - Estimate `ambientTintHex` (7-char hex like "#fff2df" for warm daylight, "#e6efff" for cool daylight, "#ffdcb8" for warm indoor evening), `ambientBrightness` (0.78..1.20), `contrastLevel` (0.88..1.16), and `floorGlossiness` (0.0 for matte carpet/rough concrete, 0.12..0.28 for polished tile/marble/gloss wood).',
+            '   - If `isEmptyOrSparseRoom` is true, suggest cohesive interior styling: `suggestedRugToneHex` (neutral/warm tone harmonizing with walls/floor + furniture), `addWallArtAccent` (true if a large blank wall sits above sofa/bed/dining zone), `addWarmLampGlow` (boolean), and `addCornerPlantAccent` (boolean if an empty floor corner near horizon exists).',
+            '',
+            '2. PER-ITEM SEGMENTATION & ARCHITECTURAL PLACEMENT (`placements`):',
+            '   - CRITICAL COORDINATE CONVENTION: `targetX` (0.08..0.92) and `targetY` (0.28..0.95) mark the **BOTTOM-CENTER GROUND CONTACT POINT** where the furniture feet/base/rug touch the floor or countertop!',
+            '   - Calibrate `scaleWidthFraction` (0.10..0.68) strictly against real room scale (`lengthM` x `widthM`, visible door ~2.05m tall, wall height, floor tiles ~0.6m). E.g. a full 3-seater sofa in a 4m room should be ~0.42..0.58 width fraction, an armchair ~0.22..0.30, coffee table ~0.24..0.34, rug ~0.50..0.66, countertop cookware/flask ~0.12..0.22.',
+            '   - Set `layerOrder`: 0 = area rug/floor mat, 1 = back wall large furniture (sofa, bed, dining table, cabinet, console), 2 = mid-room chairs/side tables, 3 = foreground coffee tables, 4 = tabletop accessories/cookware/lamps.',
+            '   - Set `perspectiveSkewY` (-0.22..0.22) and `perspectiveTaper` (-0.14..0.14) so furniture placed along an angled left or right receding wall aligns naturally with the floor/wall perspective lines toward the vanishing point (0 if facing straight ahead on back wall).',
+            '   - Set `flipHorizontal` (true/false) so angled sofas, chaises, or armchairs face into the room center naturally.',
+            '   - Inspect the Gallery image itself: set tight `subjectBox` (`xMin, yMin, xMax, yMax` each 0..1) around ONLY the target product itself (trimming away showroom clutter or large blank studio margins), `backgroundType` (`solid_light`, `solid_dark`, `studio_gradient`, or `lifestyle_scene`), and `isFloorStanding` (true for floor furniture/rugs/appliances, false for wall art or tabletop pots/flasks).',
+            '   - Never overlap two major pieces awkwardly; compose a balanced interior vignette where items complement one another (e.g. coffee table centered slightly in front of sofa with ~0.04..0.08 lower ground contact `targetY`).',
+            '',
+            '3. Provide clear `designSummary` (1-2 warm sentences for the homeowner) and `fitAnalysis` (1 concise architectural note referencing the room meters & clearances).',
+          ]
+            .filter(Boolean)
+            .join('\n'),
         },
         { text: 'Customer Room Photo (Image #0):' },
         {
@@ -451,10 +488,42 @@ async function createApp() {
         model: 'gemini-4-hydrogen',
         contents: [{ role: 'user', parts }],
         config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
+              roomAtmosphere: {
+                type: Type.OBJECT,
+                properties: {
+                  isEmptyOrSparseRoom: { type: Type.BOOLEAN },
+                  floorHorizonY: { type: Type.NUMBER },
+                  vanishingPointX: { type: Type.NUMBER },
+                  vanishingPointY: { type: Type.NUMBER },
+                  lightDirectionDeg: { type: Type.NUMBER },
+                  lightElevation: { type: Type.NUMBER },
+                  ambientTintHex: { type: Type.STRING },
+                  ambientBrightness: { type: Type.NUMBER },
+                  contrastLevel: { type: Type.NUMBER },
+                  floorGlossiness: { type: Type.NUMBER },
+                  suggestedRugToneHex: { type: Type.STRING },
+                  addWallArtAccent: { type: Type.BOOLEAN },
+                  addWarmLampGlow: { type: Type.BOOLEAN },
+                  addCornerPlantAccent: { type: Type.BOOLEAN },
+                },
+                required: [
+                  'isEmptyOrSparseRoom',
+                  'floorHorizonY',
+                  'vanishingPointX',
+                  'vanishingPointY',
+                  'lightDirectionDeg',
+                  'lightElevation',
+                  'ambientTintHex',
+                  'ambientBrightness',
+                  'contrastLevel',
+                  'floorGlossiness',
+                ],
+              },
               placements: {
                 type: Type.ARRAY,
                 items: {
@@ -463,29 +532,57 @@ async function createApp() {
                     materialIndex: { type: Type.INTEGER },
                     itemLabel: { type: Type.STRING },
                     surfaceName: { type: Type.STRING },
+                    placementRationale: { type: Type.STRING },
+                    layerOrder: { type: Type.INTEGER },
+                    isFloorStanding: { type: Type.BOOLEAN },
                     targetX: { type: Type.NUMBER },
                     targetY: { type: Type.NUMBER },
                     scaleWidthFraction: { type: Type.NUMBER },
                     rotationDeg: { type: Type.NUMBER },
+                    perspectiveSkewY: { type: Type.NUMBER },
+                    perspectiveTaper: { type: Type.NUMBER },
+                    flipHorizontal: { type: Type.BOOLEAN },
                     shadowIntensity: { type: Type.NUMBER },
                     warmthShift: { type: Type.NUMBER },
+                    backgroundType: {
+                      type: Type.STRING,
+                      enum: ['solid_light', 'solid_dark', 'studio_gradient', 'lifestyle_scene'],
+                    },
+                    subjectBox: {
+                      type: Type.OBJECT,
+                      properties: {
+                        xMin: { type: Type.NUMBER },
+                        yMin: { type: Type.NUMBER },
+                        xMax: { type: Type.NUMBER },
+                        yMax: { type: Type.NUMBER },
+                      },
+                      required: ['xMin', 'yMin', 'xMax', 'yMax'],
+                    },
                   },
                   required: [
                     'materialIndex',
                     'itemLabel',
                     'surfaceName',
+                    'layerOrder',
+                    'isFloorStanding',
                     'targetX',
                     'targetY',
                     'scaleWidthFraction',
                     'rotationDeg',
+                    'perspectiveSkewY',
+                    'perspectiveTaper',
+                    'flipHorizontal',
                     'shadowIntensity',
                     'warmthShift',
+                    'backgroundType',
+                    'subjectBox',
                   ],
                 },
               },
               designSummary: { type: Type.STRING },
+              fitAnalysis: { type: Type.STRING },
             },
-            required: ['placements', 'designSummary'],
+            required: ['roomAtmosphere', 'placements', 'designSummary', 'fitAnalysis'],
           },
         },
       });
@@ -498,8 +595,12 @@ async function createApp() {
 
       const parsed = JSON.parse(raw);
       res.json({
+        roomAtmosphere: parsed.roomAtmosphere || undefined,
         placements: Array.isArray(parsed.placements) ? parsed.placements : [],
-        designSummary: String(parsed.designSummary || 'Gallery items staged naturally inside the Customer space.'),
+        designSummary: String(
+          parsed.designSummary || 'Gallery items staged naturally inside the Customer space.'
+        ),
+        fitAnalysis: parsed.fitAnalysis ? String(parsed.fitAnalysis) : undefined,
         modelUsed: 'gemini-4-hydrogen',
       });
     } catch (error) {

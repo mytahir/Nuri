@@ -281,21 +281,67 @@ export interface UploadedMaterialItem {
   dataUrl: string;
 }
 
+export type DecorationStylePreset =
+  | 'natural'
+  | 'modern-warm'
+  | 'luxury-minimal'
+  | 'cozy-lounge';
+
+export type BackgroundType =
+  | 'solid_light'
+  | 'solid_dark'
+  | 'studio_gradient'
+  | 'lifestyle_scene';
+
+export interface SubjectBox {
+  xMin: number;
+  yMin: number;
+  xMax: number;
+  yMax: number;
+}
+
+export interface RoomAtmospherePlan {
+  isEmptyOrSparseRoom: boolean;
+  floorHorizonY: number;
+  vanishingPointX: number;
+  vanishingPointY: number;
+  lightDirectionDeg: number;
+  lightElevation: number;
+  ambientTintHex: string;
+  ambientBrightness: number;
+  contrastLevel: number;
+  floorGlossiness: number;
+  suggestedRugToneHex?: string;
+  addWallArtAccent?: boolean;
+  addWarmLampGlow?: boolean;
+  addCornerPlantAccent?: boolean;
+}
+
 export interface AiPlacementItem {
   materialIndex: number;
   itemLabel: string;
   surfaceName: string;
+  placementRationale?: string;
+  layerOrder?: number;
+  isFloorStanding?: boolean;
   targetX: number;
   targetY: number;
   scaleWidthFraction: number;
   rotationDeg: number;
+  perspectiveSkewY?: number;
+  perspectiveTaper?: number;
+  flipHorizontal?: boolean;
   shadowIntensity: number;
   warmthShift: number;
+  subjectBox?: SubjectBox;
+  backgroundType?: BackgroundType;
 }
 
 export interface PlaceVisualizationResponse {
   placements: AiPlacementItem[];
+  roomAtmosphere?: RoomAtmospherePlan;
   designSummary: string;
+  fitAnalysis?: string;
   modelUsed: string;
 }
 

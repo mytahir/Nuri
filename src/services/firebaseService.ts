@@ -181,12 +181,17 @@ async function upsertCustomerProfile(user: User, preferredAccountType?: AccountT
         : 'client');
 
     const existingPrefs = existingData?.notificationPreferences as NotificationPreferences | undefined;
+    const existingCustomPhoto =
+      typeof existingData?.customPhotoDataUrl === 'string' && existingData.customPhotoDataUrl.length > 0
+        ? existingData.customPhotoDataUrl.slice(0, 80000)
+        : null;
 
     await setDoc(userRef, {
       uid: user.uid,
       email,
       displayName,
       photoURL,
+      ...(existingCustomPhoto ? { customPhotoDataUrl: existingCustomPhoto } : {}),
       accountType,
       ...(existingPrefs ? { notificationPreferences: existingPrefs } : {}),
       createdAt,
@@ -194,6 +199,109 @@ async function upsertCustomerProfile(user: User, preferredAccountType?: AccountT
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export interface UserProfilePhotoState {
+  photoUrl: string | null;
+  hasCustomPhoto: boolean;
+  googlePhotoUrl: string | null;
+}
+
+export async function getUserProfilePhotoState(
+  uid: string,
+  fallbackGooglePhotoUrl?: string | null
+): Promise<UserProfilePhotoState> {
+  const path = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    const data = snap.data();
+    const customPhoto =
+      typeof data?.customPhotoDataUrl === 'string' && data.customPhotoDataUrl.length > 0
+        ? data.customPhotoDataUrl
+        : null;
+    const storedGooglePhoto =
+      typeof data?.photoURL === 'string' && data.photoURL.length > 0
+        ? data.photoURL
+        : fallbackGooglePhotoUrl || null;
+    return {
+      photoUrl: customPhoto || storedGooglePhoto || null,
+      hasCustomPhoto: Boolean(customPhoto),
+      googlePhotoUrl: storedGooglePhoto || null,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function compressProfileAvatarFile(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose a valid image file (PNG, JPG, WebP, etc.).');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not read the selected image.'));
+      el.src = objectUrl;
+    });
+
+    const targetSize = 192;
+    const canvas = document.createElement('canvas');
+    canvas.width = targetSize;
+    canvas.height = targetSize;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas image processing is unavailable.');
+
+    const srcW = img.naturalWidth || img.width;
+    const srcH = img.naturalHeight || img.height;
+    const side = Math.min(srcW, srcH);
+    const sx = Math.max(0, Math.floor((srcW - side) / 2));
+    const sy = Math.max(0, Math.floor((srcH - side) / 2));
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetSize, targetSize);
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
+
+    let dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    if (dataUrl.length > 75000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.68);
+    }
+    if (dataUrl.length > 79000) {
+      throw new Error('Image is still too large after compression. Please choose a smaller photo.');
+    }
+    return dataUrl;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export async function saveUserCustomPhoto(
+  user: User,
+  customDataUrl: string | null
+): Promise<UserProfilePhotoState> {
+  const path = `users/${user.uid}`;
+  const now = new Date().toISOString();
+  const sanitized = customDataUrl ? customDataUrl.slice(0, 80000) : null;
+  try {
+    const userRef = doc(db, 'users', user.uid);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) {
+      await upsertCustomerProfile(user);
+    }
+    await updateDoc(userRef, {
+      customPhotoDataUrl: sanitized,
+      updatedAt: now,
+    });
+    const googlePhoto = user.photoURL || (snap.data()?.photoURL as string | undefined) || null;
+    return {
+      photoUrl: sanitized || googlePhoto || null,
+      hasCustomPhoto: Boolean(sanitized),
+      googlePhotoUrl: googlePhoto,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
 

@@ -35,13 +35,14 @@ service cloud.firestore {
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
         data.keys().hasOnly([
-          'uid', 'email', 'displayName', 'photoURL', 'accountType',
+          'uid', 'email', 'displayName', 'photoURL', 'customPhotoDataUrl', 'accountType',
           'notificationPreferences', 'createdAt', 'updatedAt'
         ]) &&
         data.uid == userId &&
         isNonEmptyString(data.email, 320) &&
         isOptionalString(data.get('displayName', null), 120) &&
         isOptionalString(data.get('photoURL', null), 1000) &&
+        isOptionalString(data.get('customPhotoDataUrl', null), 80000) &&
         (data.get('accountType', null) == null || data.accountType in ['client', 'business']) &&
         (data.get('notificationPreferences', null) == null || isValidNotificationPreferences(data.notificationPreferences)) &&
         isNonEmptyString(data.createdAt, 64) &&

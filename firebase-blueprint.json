@@ -9,6 +9,7 @@
         "email": { "type": "string" },
         "displayName": { "type": "string" },
         "photoURL": { "type": "string" },
+        "customPhotoDataUrl": { "type": "string", "maxLength": 80000 },
         "accountType": { "type": "string", "enum": ["client", "business"] },
         "notificationPreferences": {
           "type": "object",

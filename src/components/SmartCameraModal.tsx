@@ -313,14 +313,7 @@ export const SmartCameraModal: React.FC = () => {
       }
     });
 
-    const handleOpenEvent = async () => {
-      const fabEl = document.getElementById('smart-cam-fab');
-      if (fabEl?.getAttribute('data-mode') === 'business') {
-        window.dispatchEvent(
-          new CustomEvent('nuur:open-auth', { detail: { preferredView: 'business-home' } })
-        );
-        return;
-      }
+    const openCameraDirectly = async () => {
       setIsOpen(true);
       setStage('camera');
       document.body.classList.remove('menu', 'search', 'drawer');
@@ -344,14 +337,31 @@ export const SmartCameraModal: React.FC = () => {
       }
     };
 
+    const handleOpenEvent = async () => {
+      const fabEl = document.getElementById('smart-cam-fab');
+      if (fabEl?.getAttribute('data-mode') === 'business') {
+        window.dispatchEvent(
+          new CustomEvent('nuur:open-auth', { detail: { preferredView: 'business-home' } })
+        );
+        return;
+      }
+      await openCameraDirectly();
+    };
+
+    const handleDirectCameraEvent = () => {
+      void openCameraDirectly();
+    };
+
     const fab = document.getElementById('smart-cam-fab');
     if (fab) {
       fab.addEventListener('click', handleOpenEvent);
     }
+    window.addEventListener('nuur:open-camera', handleDirectCameraEvent);
 
     return () => {
       unsub();
       if (fab) fab.removeEventListener('click', handleOpenEvent);
+      window.removeEventListener('nuur:open-camera', handleDirectCameraEvent);
       stopCameraStream();
     };
   }, [facingMode, startCameraStream, stopCameraStream]);

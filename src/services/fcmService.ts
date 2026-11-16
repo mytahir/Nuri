@@ -566,7 +566,7 @@ export async function notifyCustomerOnQuoteSent(params: {
     targetRole: 'client',
     notificationType: 'quote_ready',
     requestId: params.requestId,
-    title: `${params.businessName} sent your AI Design & Quote`,
+    title: `${params.businessName} sent your Design & Quote`,
     body: `Your ${params.roomType} quote (${params.formattedPrice}) and staged room preview are ready.`,
   });
 }
