@@ -15,6 +15,10 @@
           "type": "object",
           "description": "Customer and user FCM notification preferences for order and promotional updates."
         },
+        "recentOrders": {
+          "type": "array",
+          "description": "Bounded summary list (up to 10 items) of the customer's recent store orders fetched from their Firestore profile."
+        },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

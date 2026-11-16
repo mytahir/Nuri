@@ -37,6 +37,7 @@ import {
   StoreClientRequest,
   StoreRating,
   StoreRequestStatus,
+  UserProfileOrderSummary,
 } from '../types/spaceScan';
 
 export const firebaseApp = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
@@ -189,6 +190,9 @@ async function upsertCustomerProfile(user: User, preferredAccountType?: AccountT
       typeof existingData?.customPhotoDataUrl === 'string' && existingData.customPhotoDataUrl.length > 0
         ? existingData.customPhotoDataUrl.slice(0, 80000)
         : null;
+    const existingRecentOrders = Array.isArray(existingData?.recentOrders)
+      ? (existingData.recentOrders as UserProfileOrderSummary[]).slice(0, 10)
+      : null;
 
     await setDoc(userRef, {
       uid: user.uid,
@@ -198,6 +202,7 @@ async function upsertCustomerProfile(user: User, preferredAccountType?: AccountT
       ...(existingCustomPhoto ? { customPhotoDataUrl: existingCustomPhoto } : {}),
       accountType,
       ...(existingPrefs ? { notificationPreferences: existingPrefs } : {}),
+      ...(existingRecentOrders ? { recentOrders: existingRecentOrders } : {}),
       createdAt,
       updatedAt: now,
     });
@@ -390,6 +395,85 @@ export async function getUserAccountType(uid: string): Promise<AccountType> {
     return val === 'business' ? 'business' : 'client';
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export function buildUserProfileOrderSummary(req: StoreClientRequest): UserProfileOrderSummary {
+  return {
+    orderId: req.requestId.slice(0, 128),
+    ...(req.businessId ? { businessId: req.businessId.slice(0, 128) } : {}),
+    businessName: (req.businessName || 'Registered Store').slice(0, 120),
+    roomType: (req.roomType || 'Room').slice(0, 64),
+    ...(req.selectedProductLine
+      ? { selectedProductLine: req.selectedProductLine.slice(0, 120) }
+      : {}),
+    status: req.status,
+    quotedPriceNgn:
+      typeof req.quotedPriceNgn === 'number' && Number.isFinite(req.quotedPriceNgn)
+        ? Math.max(0, Math.min(1000000000, Math.round(req.quotedPriceNgn)))
+        : null,
+    paymentReference: req.paymentReference ? req.paymentReference.slice(0, 64) : null,
+    createdAt: (req.createdAt || new Date().toISOString()).slice(0, 64),
+    updatedAt: (req.updatedAt || req.createdAt || new Date().toISOString()).slice(0, 64),
+  };
+}
+
+export async function getUserProfileRecentOrders(
+  uid: string
+): Promise<UserProfileOrderSummary[]> {
+  const path = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (!snap.exists()) return [];
+    const raw = snap.data()?.recentOrders;
+    if (!Array.isArray(raw)) return [];
+    return (raw as UserProfileOrderSummary[])
+      .filter((item) => item && typeof item.orderId === 'string' && typeof item.businessName === 'string')
+      .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''))
+      .slice(0, 10);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function syncUserProfileRecentOrders(
+  user: User,
+  requests: StoreClientRequest[]
+): Promise<UserProfileOrderSummary[]> {
+  const path = `users/${user.uid}`;
+  const summaries = [...requests]
+    .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''))
+    .slice(0, 10)
+    .map(buildUserProfileOrderSummary);
+
+  try {
+    const userRef = doc(db, 'users', user.uid);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) {
+      await upsertCustomerProfile(user);
+    }
+    const existingRaw = Array.isArray(snap.data()?.recentOrders)
+      ? (snap.data()?.recentOrders as UserProfileOrderSummary[])
+      : [];
+    const isSame =
+      existingRaw.length === summaries.length &&
+      existingRaw.every(
+        (cur, i) =>
+          cur.orderId === summaries[i].orderId &&
+          cur.status === summaries[i].status &&
+          cur.updatedAt === summaries[i].updatedAt &&
+          (cur.quotedPriceNgn ?? null) === (summaries[i].quotedPriceNgn ?? null) &&
+          (cur.paymentReference ?? null) === (summaries[i].paymentReference ?? null)
+      );
+    if (!isSame) {
+      await updateDoc(userRef, {
+        recentOrders: summaries,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    return summaries;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
 
@@ -953,6 +1037,25 @@ export async function submitQuotationRequest(params: {
       };
 
       await setDoc(doc(db, 'store_requests', requestId), storeReq);
+
+      try {
+        const existingOrders = await getUserProfileRecentOrders(params.user.uid);
+        const merged = [
+          buildUserProfileOrderSummary(storeReq),
+          ...existingOrders.filter((o) => o.orderId !== storeReq.requestId),
+        ].slice(0, 10);
+        const userRef = doc(db, 'users', params.user.uid);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) {
+          await upsertCustomerProfile(params.user);
+        }
+        await updateDoc(userRef, {
+          recentOrders: merged,
+          updatedAt: now,
+        });
+      } catch {
+        // non-fatal if profile sync trails behind primary request write
+      }
     }
 
     await setDoc(

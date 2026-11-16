@@ -27,10 +27,12 @@ import {
   Maximize2,
   MessageSquare,
   Phone,
+  RefreshCw,
   RotateCcw,
   Ruler,
   Send,
   Settings,
+  ShoppingBag,
   SlidersHorizontal,
   Sparkles,
   Star,
@@ -56,6 +58,7 @@ import {
   StoreRating,
   StoreRequestStatus,
   UploadedMaterialItem,
+  UserProfileOrderSummary,
 } from '../types/spaceScan';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
@@ -68,6 +71,7 @@ import {
   getUserAccountType,
   getUserNotificationPreferences,
   getUserProfilePhotoState,
+  getUserProfileRecentOrders,
   listRegisteredBusinesses,
   markCustomerPaymentProofSubmitted,
   saveBusinessProfile,
@@ -81,6 +85,7 @@ import {
   subscribeAuthState,
   subscribeMyCustomerRequests,
   subscribeMyStoreRequests,
+  syncUserProfileRecentOrders,
   updateStoreRequestStatus,
 } from '../services/firebaseService';
 import {
@@ -209,7 +214,11 @@ export const AccountAndBusinessModal: React.FC = () => {
   const [photoStatusMsg, setPhotoStatusMsg] = useState<string | null>(null);
   const [isCustomerMenuOpen, setIsCustomerMenuOpen] = useState(false);
   const [isCustomerAccountOpen, setIsCustomerAccountOpen] = useState(false);
+  const [isMyOrdersOpen, setIsMyOrdersOpen] = useState(true);
   const [isNotificationDropdownOpen, setIsNotificationDropdownOpen] = useState(false);
+  const [profileRecentOrders, setProfileRecentOrders] = useState<UserProfileOrderSummary[]>([]);
+  const [profileOrdersLoading, setProfileOrdersLoading] = useState(false);
+  const [profileOrdersError, setProfileOrdersError] = useState<string | null>(null);
   const customerMenuRef = useRef<HTMLDivElement | null>(null);
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -419,7 +428,10 @@ export const AccountAndBusinessModal: React.FC = () => {
         setPhotoStatusMsg(null);
         setIsCustomerMenuOpen(false);
         setIsCustomerAccountOpen(false);
+        setIsMyOrdersOpen(true);
         setIsNotificationDropdownOpen(false);
+        setProfileRecentOrders([]);
+        setProfileOrdersError(null);
         return;
       }
       setAvatarImgError(false);
@@ -450,6 +462,9 @@ export const AccountAndBusinessModal: React.FC = () => {
           .catch(() => {});
         getMyRatingsMap(u.uid)
           .then((ratings) => setMyRatingsMap(ratings))
+          .catch(() => {});
+        getUserProfileRecentOrders(u.uid)
+          .then((orders) => setProfileRecentOrders(orders))
           .catch(() => {});
       } catch {
         // fallback cleanly
@@ -556,9 +571,33 @@ export const AccountAndBusinessModal: React.FC = () => {
         }
       }
       setCustomerRequests(list);
+      void syncUserProfileRecentOrders(user, list)
+        .then((synced) => setProfileRecentOrders(synced))
+        .catch(() => {});
     });
     return () => unsub();
   }, [user, emitInAppToastOnce]);
+
+  const fetchProfileRecentOrders = useCallback(async (uid: string) => {
+    setProfileOrdersLoading(true);
+    setProfileOrdersError(null);
+    try {
+      const orders = await getUserProfileRecentOrders(uid);
+      setProfileRecentOrders(orders);
+    } catch (err) {
+      setProfileOrdersError(
+        err instanceof Error ? err.message : 'Unable to fetch recent orders from your profile.'
+      );
+    } finally {
+      setProfileOrdersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isCustomerMenuOpen && user) {
+      void fetchProfileRecentOrders(user.uid);
+    }
+  }, [isCustomerMenuOpen, user, fetchProfileRecentOrders]);
 
   // Check FCM support, auto-sync granted tokens, and listen to foreground FCM messages & SW clicks
   useEffect(() => {
@@ -884,6 +923,19 @@ export const AccountAndBusinessModal: React.FC = () => {
       document.removeEventListener('touchstart', onPointerDown);
     };
   }, [isCustomerMenuOpen]);
+
+  // Lock home page scroll while full-page portal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [isOpen]);
 
   // Escape key support
   useEffect(() => {
@@ -1511,19 +1563,15 @@ export const AccountAndBusinessModal: React.FC = () => {
     <>
       {foregroundToastEl}
       <div
-        className="fixed inset-0 z-[150] flex items-center justify-center bg-[#0d1130]/75 p-3 backdrop-blur-sm sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label="noor-smart Accounts and Business Portal"
-      onClick={() => setIsOpen(false)}
-    >
-      <div
-        className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-[#f6f4ee] text-[#141a4a] shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+        className="fixed inset-0 z-[150] flex flex-col overflow-y-auto overscroll-contain bg-[#f6f4ee] text-[#141a4a]"
+        role="dialog"
+        aria-modal="true"
+        aria-label="noor-smart Accounts and Business Portal"
       >
-        {/* Top Portal Chrome */}
-        <div className="sticky top-0 z-30 flex items-center justify-between border-b border-[#e3dfd3] bg-white/95 px-5 py-3.5 backdrop-blur-md sm:px-7">
-          <div className="relative flex items-center gap-3" ref={customerMenuRef}>
+        {/* Top Portal Chrome (Full Page Sticky Header) */}
+        <div className="sticky top-0 z-30 border-b border-[#e3dfd3] bg-white/95 backdrop-blur-md">
+          <div className="mx-auto flex w-full max-w-4xl items-center justify-between px-4 py-3.5 sm:px-7">
+            <div className="relative flex items-center gap-3" ref={customerMenuRef}>
             {view === 'business-home' || view === 'business-form' ? (
               <span className="rounded-lg bg-[#141a4a] px-2.5 py-0.5 text-[11px] font-semibold text-[#f7d23a]">
                 Business
@@ -1715,7 +1763,160 @@ export const AccountAndBusinessModal: React.FC = () => {
                         )}
                       </div>
 
-                      {/* Dropdown 2: Notifications (with Bell) */}
+                      {/* Dropdown 2: My Orders (Fetched from User Firestore Profile) */}
+                      <div className="overflow-hidden rounded-2xl border border-[#e3dfd3] bg-[#faf8f2]">
+                        <button
+                          type="button"
+                          aria-expanded={isMyOrdersOpen}
+                          onClick={() => {
+                            const nextOpen = !isMyOrdersOpen;
+                            setIsMyOrdersOpen(nextOpen);
+                            if (nextOpen && user) {
+                              void fetchProfileRecentOrders(user.uid);
+                            }
+                          }}
+                          className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition hover:bg-[#f4f1e6]"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#141a4a] text-[#f7d23a]">
+                              <ShoppingBag className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#3a49c9]">
+                                  My Orders
+                                </span>
+                                <span className="rounded-md bg-[#141a4a] px-1.5 py-0.5 text-[10px] font-bold text-[#f7d23a]">
+                                  {profileRecentOrders.length}
+                                </span>
+                              </div>
+                              <div className="truncate text-xs font-medium text-[#555977]">
+                                {profileOrdersLoading
+                                  ? 'Loading from your Firestore profile…'
+                                  : 'Recent orders saved in your profile'}
+                              </div>
+                            </div>
+                          </div>
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-[#141a4a] transition-transform duration-200 ${
+                              isMyOrdersOpen ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+
+                        {isMyOrdersOpen && (
+                          <div className="space-y-2.5 border-t border-[#e3dfd3] bg-white p-3.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#555977]">
+                                Recent Profile Orders
+                              </span>
+                              <button
+                                type="button"
+                                disabled={profileOrdersLoading}
+                                onClick={() => user && void fetchProfileRecentOrders(user.uid)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#dcd8cc] bg-[#faf8f2] px-2 py-1 text-[10px] font-semibold text-[#141a4a] transition hover:bg-[#f1ede0] disabled:opacity-50"
+                              >
+                                <RefreshCw
+                                  className={`h-3 w-3 ${profileOrdersLoading ? 'animate-spin' : ''}`}
+                                />
+                                Refresh
+                              </button>
+                            </div>
+
+                            {profileOrdersError && (
+                              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-800">
+                                {profileOrdersError}
+                              </div>
+                            )}
+
+                            {profileOrdersLoading && profileRecentOrders.length === 0 ? (
+                              <div className="flex items-center justify-center gap-2 py-4 text-xs text-[#555977]">
+                                <Loader2 className="h-4 w-4 animate-spin text-[#141a4a]" />
+                                Fetching orders from your profile…
+                              </div>
+                            ) : profileRecentOrders.length === 0 ? (
+                              <div className="rounded-xl border border-[#eeece5] bg-[#faf8f2] p-3 text-center text-[11px] text-[#555977]">
+                                No recent orders in your Firestore profile yet.
+                              </div>
+                            ) : (
+                              <div className="max-h-56 space-y-2 overflow-y-auto pr-0.5">
+                                {profileRecentOrders.map((order) => {
+                                  const orderDate = new Date(
+                                    order.updatedAt || order.createdAt
+                                  ).toLocaleDateString(undefined, {
+                                    month: 'short',
+                                    day: 'numeric',
+                                  });
+                                  const statusLabel =
+                                    order.status === 'quoted'
+                                      ? 'QUOTED'
+                                      : order.status === 'payment_started'
+                                        ? 'PAYMENT STARTED'
+                                        : order.status.toUpperCase();
+                                  const statusCls =
+                                    order.status === 'paid'
+                                      ? 'bg-emerald-700 text-white'
+                                      : order.status === 'quoted'
+                                        ? 'bg-emerald-100 text-emerald-900'
+                                        : order.status === 'payment_started'
+                                          ? 'bg-amber-100 text-amber-900'
+                                          : 'bg-[#f4f2eb] text-[#141a4a]';
+
+                                  return (
+                                    <button
+                                      key={order.orderId}
+                                      type="button"
+                                      onClick={() => {
+                                        setIsCustomerMenuOpen(false);
+                                        setView('client-home');
+                                        setExpandedOrderIds((prev) => ({
+                                          ...prev,
+                                          [order.orderId]: true,
+                                        }));
+                                      }}
+                                      className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-[#e3dfd3] bg-[#faf8f2] px-3 py-2 text-left transition hover:border-[#141a4a] hover:bg-white"
+                                    >
+                                      <div className="min-w-0 flex-1">
+                                        <div className="truncate text-xs font-semibold text-[#141a4a]">
+                                          {order.businessName}
+                                        </div>
+                                        <div className="truncate text-[10px] text-[#555977]">
+                                          {order.roomType}
+                                          {order.selectedProductLine
+                                            ? ` · ${order.selectedProductLine}`
+                                            : ''}
+                                        </div>
+                                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[#555977]">
+                                          <span>{orderDate}</span>
+                                          {order.paymentReference && (
+                                            <span className="font-mono font-semibold text-[#141a4a]">
+                                              · {order.paymentReference}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                      <div className="flex shrink-0 flex-col items-end gap-1">
+                                        {typeof order.quotedPriceNgn === 'number' && (
+                                          <span className="text-[11px] font-bold text-[#141a4a]">
+                                            {formatNaira(order.quotedPriceNgn)}
+                                          </span>
+                                        )}
+                                        <span
+                                          className={`rounded-md px-1.5 py-0.5 text-[9px] font-semibold ${statusCls}`}
+                                        >
+                                          {statusLabel}
+                                        </span>
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Dropdown 3: Notifications (with Bell) */}
                       <div className="overflow-hidden rounded-2xl border border-[#e3dfd3] bg-[#faf8f2]">
                         <button
                           type="button"
@@ -1916,10 +2117,11 @@ export const AccountAndBusinessModal: React.FC = () => {
             >
               <X className="h-4 w-4" />
             </button>
+            </div>
           </div>
         </div>
 
-        <div className="p-5 sm:p-7">
+        <div className="mx-auto w-full max-w-4xl flex-1 p-4 pb-12 sm:p-7">
           {errorMsg && errorMsg.startsWith('AUTH_UNAUTHORIZED_DOMAIN:') ? (
             <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-[#141a4a]">
               <div className="font-semibold text-amber-950">
@@ -3956,7 +4158,6 @@ export const AccountAndBusinessModal: React.FC = () => {
           </div>
         </div>
       )}
-      </div>
     </>
   );
 };

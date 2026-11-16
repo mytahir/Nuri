@@ -286,6 +286,19 @@ export const SmartCameraModal: React.FC = () => {
     [stopCameraStream]
   );
 
+  // Lock underlying home page scroll while full-screen camera/results view is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [isOpen]);
+
   // Attach active MediaStream reliably whenever <video> is mounted in stage === 'camera'
   useEffect(() => {
     if (!isOpen || stage !== 'camera' || permission !== 'granted') return;
@@ -1792,7 +1805,7 @@ export const SmartCameraModal: React.FC = () => {
 
       {/* STAGE 3, 4, 5: REPORT / RESULTS / SAVED SCANS WITH FLOATING TOP BUTTONS */}
       {(stage === 'report' || stage === 'results' || stage === 'saved') && (
-        <div className="h-full overflow-y-auto bg-[#f6f4ee] px-4 pb-8 pt-16 text-[#141a4a]">
+        <div className="h-full overflow-y-auto overscroll-contain bg-[#f6f4ee] px-4 pb-8 pt-16 text-[#141a4a]">
           {/* Floating Camera, Folder & Close buttons cleanly positioned */}
           <div className="fixed right-4 top-3 z-30 flex items-center gap-2">
             <button

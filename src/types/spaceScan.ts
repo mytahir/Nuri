@@ -408,6 +408,19 @@ export interface StoreClientRequest {
   updatedAt: string;
 }
 
+export interface UserProfileOrderSummary {
+  orderId: string;
+  businessId?: string;
+  businessName: string;
+  roomType: string;
+  selectedProductLine?: string;
+  status: StoreRequestStatus;
+  quotedPriceNgn?: number | null;
+  paymentReference?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface FcmTokenRecord {
   tokenId: string;
   uid: string;
