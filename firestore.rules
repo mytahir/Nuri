@@ -103,6 +103,9 @@ service cloud.firestore {
           'consentToSharePhotosAndMeasurements', 'status',
           'materialPreviews', 'generatedDesignImageUrl', 'quotedPriceNgn',
           'businessQuoteNotes', 'quotedAt',
+          'customerDecision', 'customerReply', 'customerRespondedAt',
+          'paymentStatus', 'paymentMethod', 'paymentReference',
+          'paymentAmountNgn', 'paymentStartedAt', 'paidAt',
           'createdAt', 'updatedAt'
         ]) &&
         data.requestId == requestId &&
@@ -123,12 +126,42 @@ service cloud.firestore {
         data.photoPreviews.size() <= 4 &&
         isOptionalString(data.get('notes', null), 1000) &&
         data.consentToSharePhotosAndMeasurements == true &&
-        data.status in ['new', 'reviewed', 'quoted', 'archived'] &&
+        data.status in ['new', 'reviewed', 'quoted', 'accepted', 'payment_started', 'paid', 'archived'] &&
         (data.get('materialPreviews', null) == null || (data.materialPreviews is list && data.materialPreviews.size() <= 4)) &&
         isOptionalString(data.get('generatedDesignImageUrl', null), 350000) &&
         (data.get('quotedPriceNgn', null) == null || (data.quotedPriceNgn is number && data.quotedPriceNgn >= 0 && data.quotedPriceNgn <= 1000000000)) &&
         isOptionalString(data.get('businessQuoteNotes', null), 1000) &&
         isOptionalString(data.get('quotedAt', null), 64) &&
+        (data.get('customerDecision', null) == null || data.customerDecision in ['accepted', 'changes_requested']) &&
+        isOptionalString(data.get('customerReply', null), 1000) &&
+        isOptionalString(data.get('customerRespondedAt', null), 64) &&
+        (data.get('paymentStatus', null) == null || data.paymentStatus in ['pending_payment', 'proof_submitted', 'paid']) &&
+        (data.get('paymentMethod', null) == null || data.paymentMethod in ['bank_transfer', 'card', 'pay_on_delivery']) &&
+        isOptionalString(data.get('paymentReference', null), 64) &&
+        (data.get('paymentAmountNgn', null) == null || (data.paymentAmountNgn is number && data.paymentAmountNgn >= 0 && data.paymentAmountNgn <= 1000000000)) &&
+        isOptionalString(data.get('paymentStartedAt', null), 64) &&
+        isOptionalString(data.get('paidAt', null), 64) &&
+        isNonEmptyString(data.createdAt, 64) &&
+        isNonEmptyString(data.updatedAt, 64);
+    }
+
+    function isValidStoreRatingDoc(data, ratingId) {
+      return data.keys().hasAll([
+          'ratingId', 'businessId', 'customerUid', 'customerName',
+          'rating', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ratingId', 'businessId', 'customerUid', 'customerName',
+          'rating', 'review', 'requestId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ratingId == ratingId &&
+        isValidId(data.businessId) &&
+        isValidId(data.customerUid) &&
+        data.customerUid == request.auth.uid &&
+        isNonEmptyString(data.customerName, 120) &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        isOptionalString(data.get('review', null), 500) &&
+        isOptionalString(data.get('requestId', null), 128) &&
         isNonEmptyString(data.createdAt, 64) &&
         isNonEmptyString(data.updatedAt, 64);
     }
@@ -284,20 +317,49 @@ service cloud.firestore {
         get(/databases/$(database)/documents/scans/$(request.resource.data.scanId)).data.customerId == request.auth.uid;
       allow update: if isValidId(requestId) &&
         isSignedIn() &&
-        resource.data.businessId == request.auth.uid &&
         request.resource.data.businessId == resource.data.businessId &&
         request.resource.data.clientUid == resource.data.clientUid &&
         request.resource.data.scanId == resource.data.scanId &&
         request.resource.data.requestId == resource.data.requestId &&
         request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'updatedAt', 'materialPreviews', 'generatedDesignImageUrl',
-          'quotedPriceNgn', 'businessQuoteNotes', 'quotedAt'
-        ]) &&
-        isValidStoreRequestDoc(request.resource.data, requestId);
+        isValidStoreRequestDoc(request.resource.data, requestId) && (
+          (resource.data.businessId == request.auth.uid &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status', 'updatedAt', 'materialPreviews', 'generatedDesignImageUrl',
+              'quotedPriceNgn', 'businessQuoteNotes', 'quotedAt', 'paymentStatus', 'paidAt'
+            ])) ||
+          (resource.data.clientUid == request.auth.uid &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status', 'updatedAt', 'customerDecision', 'customerReply',
+              'customerRespondedAt', 'paymentStatus', 'paymentMethod',
+              'paymentReference', 'paymentAmountNgn', 'paymentStartedAt'
+            ]) &&
+            request.resource.data.status in ['quoted', 'accepted', 'payment_started'] &&
+            request.resource.data.get('paymentStatus', null) != 'paid')
+        );
       allow delete: if isValidId(requestId) &&
         isSignedIn() &&
         (resource.data.businessId == request.auth.uid || resource.data.clientUid == request.auth.uid);
+    }
+
+    match /store_ratings/{ratingId} {
+      allow get: if isValidId(ratingId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(ratingId) &&
+        isSignedIn() &&
+        isValidStoreRatingDoc(request.resource.data, ratingId) &&
+        exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId));
+      allow update: if isValidId(ratingId) &&
+        isSignedIn() &&
+        resource.data.customerUid == request.auth.uid &&
+        request.resource.data.ratingId == resource.data.ratingId &&
+        request.resource.data.businessId == resource.data.businessId &&
+        request.resource.data.customerUid == resource.data.customerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isValidStoreRatingDoc(request.resource.data, ratingId);
+      allow delete: if isValidId(ratingId) &&
+        isSignedIn() &&
+        resource.data.customerUid == request.auth.uid;
     }
 
     match /scans/{scanId} {

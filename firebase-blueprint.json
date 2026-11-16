@@ -87,12 +87,24 @@
         "photoPreviews": { "type": "array" },
         "notes": { "type": "string" },
         "consentToSharePhotosAndMeasurements": { "type": "boolean" },
-        "status": { "type": "string", "enum": ["new", "reviewed", "quoted", "archived"] },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed", "quoted", "accepted", "payment_started", "paid", "archived"]
+        },
         "materialPreviews": { "type": "array" },
         "generatedDesignImageUrl": { "type": "string" },
         "quotedPriceNgn": { "type": "number" },
         "businessQuoteNotes": { "type": "string" },
         "quotedAt": { "type": "string", "format": "date-time" },
+        "customerDecision": { "type": "string", "enum": ["accepted", "changes_requested"] },
+        "customerReply": { "type": "string", "maxLength": 1000 },
+        "customerRespondedAt": { "type": "string", "format": "date-time" },
+        "paymentStatus": { "type": "string", "enum": ["pending_payment", "proof_submitted", "paid"] },
+        "paymentMethod": { "type": "string", "enum": ["bank_transfer", "card", "pay_on_delivery"] },
+        "paymentReference": { "type": "string", "maxLength": 64 },
+        "paymentAmountNgn": { "type": "number" },
+        "paymentStartedAt": { "type": "string", "format": "date-time" },
+        "paidAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -216,6 +228,23 @@
         "consentToSharePhotosAndMeasurements",
         "createdAt"
       ]
+    },
+    "StoreRating": {
+      "title": "StoreRating",
+      "description": "Customer rating and optional review for a Registered Store.",
+      "type": "object",
+      "properties": {
+        "ratingId": { "type": "string", "maxLength": 128 },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "rating": { "type": "integer" },
+        "review": { "type": "string", "maxLength": 500 },
+        "requestId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["ratingId", "businessId", "customerUid", "customerName", "rating", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -246,6 +275,10 @@
     "/quotation_requests/{requestId}": {
       "schema": { "$ref": "#/entities/QuotationRequest" },
       "description": "Explicitly consented customer quotation submissions."
+    },
+    "/store_ratings/{ratingId}": {
+      "schema": { "$ref": "#/entities/StoreRating" },
+      "description": "Customer star ratings and reviews for registered businesses."
     }
   }
 }

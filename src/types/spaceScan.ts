@@ -259,6 +259,18 @@ export const BUSINESS_CATEGORIES: BusinessCategory[] = [
   'Lighting & Interior Design',
 ];
 
+export interface StoreRating {
+  ratingId: string;
+  businessId: string;
+  customerUid: string;
+  customerName: string;
+  rating: number;
+  review?: string;
+  requestId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface RegisteredBusiness {
   businessId: string;
   ownerId: string;
@@ -269,11 +281,25 @@ export interface RegisteredBusiness {
   phone: string;
   description: string;
   status: 'active' | 'paused';
+  averageRating?: number;
+  ratingCount?: number;
+  recentReviews?: StoreRating[];
   createdAt: string;
   updatedAt: string;
 }
 
-export type StoreRequestStatus = 'new' | 'reviewed' | 'quoted' | 'archived';
+export type StoreRequestStatus =
+  | 'new'
+  | 'reviewed'
+  | 'quoted'
+  | 'accepted'
+  | 'payment_started'
+  | 'paid'
+  | 'archived';
+
+export type CustomerDecision = 'accepted' | 'changes_requested';
+export type PaymentStatus = 'pending_payment' | 'proof_submitted' | 'paid';
+export type PaymentMethod = 'bank_transfer' | 'card' | 'pay_on_delivery';
 
 export interface UploadedMaterialItem {
   materialId: string;
@@ -369,6 +395,15 @@ export interface StoreClientRequest {
   quotedPriceNgn?: number | null;
   businessQuoteNotes?: string | null;
   quotedAt?: string | null;
+  customerDecision?: CustomerDecision | null;
+  customerReply?: string | null;
+  customerRespondedAt?: string | null;
+  paymentStatus?: PaymentStatus | null;
+  paymentMethod?: PaymentMethod | null;
+  paymentReference?: string | null;
+  paymentAmountNgn?: number | null;
+  paymentStartedAt?: string | null;
+  paidAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  CreditCard,
   Edit3,
   ExternalLink,
   Eye,
@@ -24,6 +25,7 @@ import {
   Mail,
   MapPin,
   Maximize2,
+  MessageSquare,
   Phone,
   RotateCcw,
   Ruler,
@@ -31,6 +33,7 @@ import {
   Settings,
   SlidersHorizontal,
   Sparkles,
+  Star,
   Store,
   Upload,
   UserCheck,
@@ -42,12 +45,15 @@ import {
   AiPlacementItem,
   BUSINESS_CATEGORIES,
   BusinessCategory,
+  CustomerDecision,
   DecorationStylePreset,
   ForegroundNotificationBanner,
   NotificationPreferences,
+  PaymentMethod,
   RegisteredBusiness,
   RoomAtmospherePlan,
   StoreClientRequest,
+  StoreRating,
   StoreRequestStatus,
   UploadedMaterialItem,
 } from '../types/spaceScan';
@@ -56,17 +62,22 @@ import {
   FIREBASE_AUTH_SETTINGS_URL,
   FIREBASE_PROJECT_ID,
   compressProfileAvatarFile,
+  confirmBusinessPaymentReceived,
   getMyBusinessProfile,
+  getMyRatingsMap,
   getUserAccountType,
   getUserNotificationPreferences,
   getUserProfilePhotoState,
   listRegisteredBusinesses,
+  markCustomerPaymentProofSubmitted,
   saveBusinessProfile,
   saveUserCustomPhoto,
   saveUserNotificationPreferences,
   sendBusinessDesignQuote,
   signInCustomerWithGoogle,
   signOutCustomer,
+  submitCustomerOrderResponse,
+  submitStoreRating,
   subscribeAuthState,
   subscribeMyCustomerRequests,
   subscribeMyStoreRequests,
@@ -86,6 +97,7 @@ import {
   getBrowserNotificationPermission,
   isEmbeddedIframeContext,
   isNotificationAllowedByPreferences,
+  notifyBusinessOnCustomerResponse,
   notifyCustomerOnOrderStatus,
   notifyCustomerOnQuoteSent,
   sendTestPushNotification,
@@ -200,6 +212,19 @@ export const AccountAndBusinessModal: React.FC = () => {
   const [isNotificationDropdownOpen, setIsNotificationDropdownOpen] = useState(false);
   const customerMenuRef = useRef<HTMLDivElement | null>(null);
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Customer Orders Dropdown, Response, Payment Process & Store Ratings State
+  const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
+  const [proceedOrderId, setProceedOrderId] = useState<string | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [paymentMethodByReq, setPaymentMethodByReq] = useState<Record<string, PaymentMethod>>({});
+  const [orderActionBusyId, setOrderActionBusyId] = useState<string | null>(null);
+  const [orderFeedbackByReq, setOrderFeedbackByReq] = useState<Record<string, string>>({});
+  const [myRatingsMap, setMyRatingsMap] = useState<Record<string, StoreRating>>({});
+  const [ratingHoverMap, setRatingHoverMap] = useState<Record<string, number>>({});
+  const [ratingDraftScore, setRatingDraftScore] = useState<Record<string, number>>({});
+  const [ratingDraftText, setRatingDraftText] = useState<Record<string, string>>({});
+  const [ratingBusyBizId, setRatingBusyBizId] = useState<string | null>(null);
 
   const emitInAppToastOnce = useCallback((banner: ForegroundNotificationBanner) => {
     const key = `${banner.requestId || banner.title}:${banner.notificationType || 'msg'}`;
@@ -384,6 +409,9 @@ export const AccountAndBusinessModal: React.FC = () => {
         setBusinessProfile(null);
         setRegisteredBusinesses([]);
         setRequests([]);
+        setMyRatingsMap({});
+        setExpandedOrderIds({});
+        setProceedOrderId(null);
         setProfilePhotoUrl(null);
         setHasCustomPhoto(false);
         setGooglePhotoUrl(null);
@@ -419,6 +447,9 @@ export const AccountAndBusinessModal: React.FC = () => {
           .catch(() => {});
         listRegisteredBusinesses()
           .then((list) => setRegisteredBusinesses(list))
+          .catch(() => {});
+        getMyRatingsMap(u.uid)
+          .then((ratings) => setMyRatingsMap(ratings))
           .catch(() => {});
       } catch {
         // fallback cleanly
@@ -801,6 +832,9 @@ export const AccountAndBusinessModal: React.FC = () => {
       } else if (user && accountType === 'business') {
         setView(businessProfile ? 'business-home' : 'business-form');
       } else if (user && accountType === 'client') {
+        if (detail?.focusRequestId) {
+          setExpandedOrderIds((prev) => ({ ...prev, [detail.focusRequestId!]: true }));
+        }
         setView('client-home');
       } else {
         setView('choose');
@@ -1066,6 +1100,178 @@ export const AccountAndBusinessModal: React.FC = () => {
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not update request status.');
+    }
+  };
+
+  const handleCustomerRespondToQuote = async (
+    req: StoreClientRequest,
+    decision: CustomerDecision
+  ) => {
+    if (!user) return;
+    const replyText = (replyDrafts[req.requestId] || '').trim();
+    if (decision === 'changes_requested' && !replyText) {
+      setErrorMsg('Please write your response or question for the store before sending.');
+      return;
+    }
+    setErrorMsg(null);
+    setOrderActionBusyId(req.requestId);
+    try {
+      await submitCustomerOrderResponse({
+        requestId: req.requestId,
+        decision,
+        customerReply: replyText,
+        startPayment: false,
+      });
+      const customerLabel = normalizeCustomerName(user.displayName || req.clientName);
+      await notifyBusinessOnCustomerResponse({
+        user,
+        businessId: req.businessId,
+        customerName: customerLabel,
+        requestId: req.requestId,
+        roomType: req.roomType,
+        title: `${customerLabel} responded to your ${req.roomType} quote`,
+        body:
+          replyText ||
+          (decision === 'accepted'
+            ? `Customer prefers the Design & Quote (${formatNaira(req.quotedPriceNgn)}).`
+            : 'Customer requested an update on the Design & Quote.'),
+      });
+      setOrderFeedbackByReq((prev) => ({
+        ...prev,
+        [req.requestId]: `Response sent to ${req.businessName}.`,
+      }));
+      setReplyDrafts((prev) => ({ ...prev, [req.requestId]: '' }));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to send your response to the store.');
+    } finally {
+      setOrderActionBusyId(null);
+    }
+  };
+
+  const handleStartCustomerPaymentProcess = async (req: StoreClientRequest) => {
+    if (!user) return;
+    const method: PaymentMethod = paymentMethodByReq[req.requestId] || 'bank_transfer';
+    const replyText = (replyDrafts[req.requestId] || '').trim();
+    const amount = typeof req.quotedPriceNgn === 'number' ? req.quotedPriceNgn : 0;
+
+    setErrorMsg(null);
+    setOrderActionBusyId(req.requestId);
+    try {
+      const result = await submitCustomerOrderResponse({
+        requestId: req.requestId,
+        decision: 'accepted',
+        customerReply: replyText || 'Accepted Design & Quote — payment process started.',
+        paymentMethod: method,
+        paymentAmountNgn: amount,
+        startPayment: true,
+      });
+      const customerLabel = normalizeCustomerName(user.displayName || req.clientName);
+      await notifyBusinessOnCustomerResponse({
+        user,
+        businessId: req.businessId,
+        customerName: customerLabel,
+        requestId: req.requestId,
+        roomType: req.roomType,
+        title: `${customerLabel} started payment (${formatNaira(amount)})`,
+        body: `Design & Quote accepted for ${req.roomType}. Ref: ${result.paymentReference || 'Pending'}.`,
+      });
+      setProceedOrderId(null);
+      setOrderFeedbackByReq((prev) => ({
+        ...prev,
+        [req.requestId]: `Payment process started (${result.paymentReference || 'Active'}). Follow the store payment details below to settle.`,
+      }));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to start payment process.');
+    } finally {
+      setOrderActionBusyId(null);
+    }
+  };
+
+  const handleCustomerMarkPaymentSent = async (req: StoreClientRequest) => {
+    if (!user) return;
+    const note = (replyDrafts[req.requestId] || '').trim();
+    setErrorMsg(null);
+    setOrderActionBusyId(req.requestId);
+    try {
+      await markCustomerPaymentProofSubmitted(req.requestId, note || undefined);
+      const customerLabel = normalizeCustomerName(user.displayName || req.clientName);
+      await notifyBusinessOnCustomerResponse({
+        user,
+        businessId: req.businessId,
+        customerName: customerLabel,
+        requestId: req.requestId,
+        roomType: req.roomType,
+        title: `Payment sent by ${customerLabel}`,
+        body: `Customer notified that ${formatNaira(req.paymentAmountNgn || req.quotedPriceNgn)} (${req.paymentReference || 'Order'}) was paid. Please confirm receipt.`,
+      });
+      setReplyDrafts((prev) => ({ ...prev, [req.requestId]: '' }));
+      setOrderFeedbackByReq((prev) => ({
+        ...prev,
+        [req.requestId]: `${req.businessName} has been notified of your payment.`,
+      }));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to submit payment notification.');
+    } finally {
+      setOrderActionBusyId(null);
+    }
+  };
+
+  const handleBusinessConfirmPayment = async (req: StoreClientRequest) => {
+    if (!user) return;
+    setErrorMsg(null);
+    setOrderActionBusyId(req.requestId);
+    try {
+      await confirmBusinessPaymentReceived(req.requestId);
+      const pushRes = await notifyCustomerOnOrderStatus({
+        user,
+        clientUid: req.clientUid,
+        businessName: businessProfile?.businessName || req.businessName,
+        requestId: req.requestId,
+        roomType: req.roomType,
+        statusLabel: 'Payment Confirmed',
+      });
+      if (activeFrontRequest?.requestId === req.requestId) {
+        setQuoteSavedBanner(
+          pushRes.sent > 0
+            ? `Payment confirmed — push receipt sent to ${normalizeCustomerName(req.clientName)}.`
+            : `Payment confirmed for ${normalizeCustomerName(req.clientName)}.`
+        );
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to confirm payment.');
+    } finally {
+      setOrderActionBusyId(null);
+    }
+  };
+
+  const handleSubmitCustomerRating = async (req: StoreClientRequest) => {
+    if (!user) return;
+    const existing = myRatingsMap[req.businessId];
+    const score = ratingDraftScore[req.businessId] ?? existing?.rating ?? 5;
+    const review = ratingDraftText[req.businessId] ?? existing?.review ?? '';
+
+    setErrorMsg(null);
+    setRatingBusyBizId(req.businessId);
+    try {
+      const saved = await submitStoreRating({
+        user,
+        businessId: req.businessId,
+        rating: score,
+        review,
+        requestId: req.requestId,
+      });
+      setMyRatingsMap((prev) => ({ ...prev, [req.businessId]: saved }));
+      listRegisteredBusinesses()
+        .then((list) => setRegisteredBusinesses(list))
+        .catch(() => {});
+      setOrderFeedbackByReq((prev) => ({
+        ...prev,
+        [req.requestId]: `Thank you! Your ${saved.rating}★ rating for ${req.businessName} is live for other customers.`,
+      }));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save store rating.');
+    } finally {
+      setRatingBusyBizId(null);
     }
   };
 
@@ -1942,100 +2148,589 @@ export const AccountAndBusinessModal: React.FC = () => {
                     </button>
                   </div>
                 ) : (
-                  <div className="space-y-4">
-                    {customerRequests.map((req) => (
-                      <div
-                        key={req.requestId}
-                        className="rounded-2xl border border-[#e3dfd3] bg-white p-4 sm:p-5"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <div className="text-sm font-semibold text-[#141a4a]">
-                              {req.businessName}
-                            </div>
-                            <div className="text-[11px] text-[#555977]">
-                              {req.roomType} · {req.lengthM.toFixed(2)}m &times; {req.widthM.toFixed(2)}m ({req.floorAreaSqM.toFixed(2)} m&sup2;)
-                            </div>
-                          </div>
-                          <span
-                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                              req.status === 'quoted'
-                                ? 'bg-emerald-100 text-emerald-900'
-                                : 'bg-[#f4f2eb] text-[#141a4a]'
-                            }`}
-                          >
-                            {req.status === 'quoted' ? 'QUOTED IN ₦' : req.status.toUpperCase()}
-                          </span>
-                        </div>
+                  <div className="space-y-3">
+                    {customerRequests.map((req) => {
+                      const isExpanded = Boolean(expandedOrderIds[req.requestId]);
+                      const matchedStore = registeredBusinesses.find(
+                        (b) => b.businessId === req.businessId
+                      );
+                      const storeAvg = matchedStore?.averageRating || 0;
+                      const storeRatingsCount = matchedStore?.ratingCount || 0;
+                      const hasQuote =
+                        Boolean(req.generatedDesignImageUrl) || typeof req.quotedPriceNgn === 'number';
+                      const myExistingRating = myRatingsMap[req.businessId];
+                      const activeStarScore =
+                        ratingHoverMap[req.businessId] ??
+                        ratingDraftScore[req.businessId] ??
+                        myExistingRating?.rating ??
+                        0;
+                      const activeReviewDraft =
+                        ratingDraftText[req.businessId] ?? myExistingRating?.review ?? '';
+                      const selectedPayMethod: PaymentMethod =
+                        paymentMethodByReq[req.requestId] || req.paymentMethod || 'bank_transfer';
+                      const isBusy = orderActionBusyId === req.requestId;
+                      const isProceedOpen = proceedOrderId === req.requestId;
 
-                        {(req.generatedDesignImageUrl || typeof req.quotedPriceNgn === 'number') && (
-                          <div className="mt-3.5 space-y-3 border-t border-[#eeece5] pt-3.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#141a4a]">
-                                <Sparkles className="h-3.5 w-3.5 text-[#eab32e]" />
-                                Store AI Visualization of Your Space
-                              </span>
+                      const statusBadge =
+                        req.status === 'paid'
+                          ? { label: 'PAID', cls: 'bg-emerald-700 text-white' }
+                          : req.status === 'payment_started'
+                            ? {
+                                label:
+                                  req.paymentStatus === 'proof_submitted'
+                                    ? 'PAYMENT SENT'
+                                    : 'PAYMENT STARTED',
+                                cls: 'bg-amber-100 text-amber-900',
+                              }
+                            : req.status === 'accepted'
+                              ? { label: 'ACCEPTED', cls: 'bg-blue-100 text-blue-900' }
+                              : req.status === 'quoted'
+                                ? { label: 'QUOTED IN ₦', cls: 'bg-emerald-100 text-emerald-900' }
+                                : req.status === 'reviewed'
+                                  ? { label: 'REVIEWED', cls: 'bg-indigo-50 text-[#141a4a]' }
+                                  : req.status === 'archived'
+                                    ? { label: 'ARCHIVED', cls: 'bg-slate-100 text-slate-600' }
+                                    : { label: 'NEW', cls: 'bg-[#f4f2eb] text-[#141a4a]' };
+
+                      return (
+                        <div
+                          key={req.requestId}
+                          className={`overflow-hidden rounded-2xl border bg-white transition ${
+                            isExpanded
+                              ? 'border-[#141a4a] shadow-md'
+                              : 'border-[#e3dfd3] hover:border-[#141a4a]/40'
+                          }`}
+                        >
+                          {/* Collapsible Store Header Toggle */}
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            onClick={() =>
+                              setExpandedOrderIds((prev) => ({
+                                ...prev,
+                                [req.requestId]: !prev[req.requestId],
+                              }))
+                            }
+                            className="flex w-full items-center justify-between gap-3 p-4 text-left transition hover:bg-[#faf8f2]/70 sm:px-5"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="truncate text-sm font-semibold text-[#141a4a]">
+                                  {req.businessName}
+                                </span>
+                                {storeRatingsCount > 0 ? (
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-[#faf8f2] px-1.5 py-0.5 text-[10px] font-semibold text-[#141a4a]">
+                                    <Star className="h-3 w-3 fill-[#eab32e] text-[#eab32e]" />
+                                    {storeAvg.toFixed(1)} ({storeRatingsCount})
+                                  </span>
+                                ) : (
+                                  <span className="rounded-md bg-[#faf8f2] px-1.5 py-0.5 text-[10px] font-medium text-[#555977]">
+                                    {matchedStore?.city || 'Registered Store'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-0.5 text-[11px] text-[#555977]">
+                                {req.roomType} · {req.lengthM.toFixed(2)}m &times; {req.widthM.toFixed(2)}m ({req.floorAreaSqM.toFixed(2)} m&sup2;)
+                              </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-2">
                               {typeof req.quotedPriceNgn === 'number' && (
-                                <span className="rounded-xl bg-[#141a4a] px-3 py-1 text-sm font-bold text-[#f7d23a]">
+                                <span className="rounded-lg bg-[#141a4a] px-2.5 py-1 text-xs font-bold text-[#f7d23a]">
                                   {formatNaira(req.quotedPriceNgn)}
                                 </span>
                               )}
-                            </div>
-
-                            {req.generatedDesignImageUrl && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setZoomedPhoto({
-                                    areaLabel: `${req.businessName} · Design (${formatNaira(req.quotedPriceNgn)})`,
-                                    dataUrl: req.generatedDesignImageUrl!,
-                                  })
-                                }
-                                className="block w-full overflow-hidden rounded-xl"
+                              <span
+                                className={`rounded-lg px-2.5 py-1 text-[10px] font-semibold ${statusBadge.cls}`}
                               >
-                                <img
-                                  src={req.generatedDesignImageUrl}
-                                  alt={`AI staged ${req.roomType}`}
-                                  className="max-h-64 w-full object-cover"
-                                />
-                              </button>
-                            )}
+                                {statusBadge.label}
+                              </span>
+                              <ChevronDown
+                                className={`h-4 w-4 text-[#141a4a] transition-transform duration-200 ${
+                                  isExpanded ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </div>
+                          </button>
 
-                            {req.materialPreviews && req.materialPreviews.length > 0 && (
-                              <div>
-                                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#555977]">
-                                  Included Store Items
+                          {/* Collapsible Store Info, Design Images, Proceed & Payment Dropdown Body */}
+                          {isExpanded && (
+                            <div className="space-y-4 border-t border-[#eeece5] bg-[#faf8f2]/45 p-4 sm:p-5">
+                              {/* Store Details & Rating Strip */}
+                              <div className="rounded-xl border border-[#e3dfd3] bg-white p-3">
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div>
+                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#3a49c9]">
+                                      Store Information
+                                    </div>
+                                    <div className="mt-0.5 text-xs font-semibold text-[#141a4a]">
+                                      {req.businessName}
+                                      {matchedStore?.category ? ` · ${matchedStore.category}` : ''}
+                                    </div>
+                                  </div>
+                                  {storeRatingsCount > 0 && (
+                                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#141a4a] px-2 py-0.5 text-[11px] font-semibold text-[#f7d23a]">
+                                      <Star className="h-3 w-3 fill-[#f7d23a] text-[#f7d23a]" />
+                                      {storeAvg.toFixed(1)} · {storeRatingsCount} review
+                                      {storeRatingsCount === 1 ? '' : 's'}
+                                    </span>
+                                  )}
                                 </div>
-                                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                                  {req.materialPreviews.map((m, idx) => (
-                                    <div
-                                      key={`${req.requestId}_mat_${idx}`}
-                                      className="overflow-hidden rounded-lg bg-[#faf8f2]"
+                                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#555977]">
+                                  {matchedStore?.city && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <MapPin className="h-3 w-3 text-[#141a4a]" />
+                                      {matchedStore.city}
+                                    </span>
+                                  )}
+                                  {matchedStore?.phone && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Phone className="h-3 w-3 text-[#141a4a]" />
+                                      {matchedStore.phone}
+                                    </span>
+                                  )}
+                                  {matchedStore?.contactEmail && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Mail className="h-3 w-3 text-[#141a4a]" />
+                                      {matchedStore.contactEmail}
+                                    </span>
+                                  )}
+                                </div>
+                                {matchedStore?.description && (
+                                  <p className="mt-1.5 text-[11px] leading-relaxed text-[#555977]">
+                                    {matchedStore.description}
+                                  </p>
+                                )}
+                              </div>
+
+                              {/* Design Visualization & Quoted Items */}
+                              {hasQuote ? (
+                                <div className="space-y-3 rounded-xl border border-[#e3dfd3] bg-white p-3.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#141a4a]">
+                                      <Sparkles className="h-3.5 w-3.5 text-[#eab32e]" />
+                                      Store Design of Your Space
+                                    </span>
+                                    {typeof req.quotedPriceNgn === 'number' && (
+                                      <span className="rounded-xl bg-[#141a4a] px-3 py-1 text-sm font-bold text-[#f7d23a]">
+                                        {formatNaira(req.quotedPriceNgn)}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {req.generatedDesignImageUrl && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setZoomedPhoto({
+                                          areaLabel: `${req.businessName} · Design (${formatNaira(req.quotedPriceNgn)})`,
+                                          dataUrl: req.generatedDesignImageUrl!,
+                                        })
+                                      }
+                                      className="block w-full overflow-hidden rounded-xl border border-[#e3dfd3]"
                                     >
                                       <img
-                                        src={m.dataUrl}
-                                        alt={m.label}
-                                        className="h-14 w-full object-cover"
+                                        src={req.generatedDesignImageUrl}
+                                        alt={`Staged ${req.roomType} Design`}
+                                        className="max-h-64 w-full object-cover"
                                       />
-                                      <div className="truncate px-1.5 py-1 text-[10px] font-semibold text-[#141a4a]">
-                                        {m.label}
+                                    </button>
+                                  )}
+
+                                  {req.materialPreviews && req.materialPreviews.length > 0 && (
+                                    <div>
+                                      <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#555977]">
+                                        Included Store Items
+                                      </div>
+                                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                        {req.materialPreviews.map((m, idx) => (
+                                          <button
+                                            key={`${req.requestId}_mat_${idx}`}
+                                            type="button"
+                                            onClick={() =>
+                                              setZoomedPhoto({
+                                                areaLabel: `${req.businessName} · ${m.label}`,
+                                                dataUrl: m.dataUrl,
+                                              })
+                                            }
+                                            className="overflow-hidden rounded-lg border border-[#e3dfd3] bg-[#faf8f2] text-left"
+                                          >
+                                            <img
+                                              src={m.dataUrl}
+                                              alt={m.label}
+                                              className="h-14 w-full object-cover"
+                                            />
+                                            <div className="truncate px-1.5 py-1 text-[10px] font-semibold text-[#141a4a]">
+                                              {m.label}
+                                            </div>
+                                          </button>
+                                        ))}
                                       </div>
                                     </div>
-                                  ))}
+                                  )}
+
+                                  {req.businessQuoteNotes && (
+                                    <div className="rounded-lg bg-[#faf8f2] px-3 py-2 text-xs text-[#555977]">
+                                      <span className="font-semibold text-[#141a4a]">Store Note: </span>
+                                      {req.businessQuoteNotes}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <div className="space-y-2.5 rounded-xl border border-[#e3dfd3] bg-white p-3.5">
+                                  <div className="text-xs font-semibold text-[#141a4a]">
+                                    Waiting for {req.businessName} Design &amp; Quote
+                                  </div>
+                                  <p className="text-[11px] text-[#555977]">
+                                    Requested Line: <strong>{req.selectedProductLine}</strong>. Once the store sends your staged room Design and ₦ quote, you can review images, respond back, and proceed to payment right here.
+                                  </p>
+                                  {req.photoPreviews && req.photoPreviews.length > 0 && (
+                                    <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-4">
+                                      {req.photoPreviews.map((p, idx) => (
+                                        <button
+                                          key={`${req.requestId}_cp_${idx}`}
+                                          type="button"
+                                          onClick={() => setZoomedPhoto(p)}
+                                          className="overflow-hidden rounded-lg border border-[#e3dfd3] bg-[#faf8f2] text-left"
+                                        >
+                                          <img
+                                            src={p.dataUrl}
+                                            alt={p.areaLabel}
+                                            className="h-14 w-full object-cover"
+                                          />
+                                          <div className="truncate px-1.5 py-1 text-[10px] font-semibold text-[#141a4a]">
+                                            {p.areaLabel}
+                                          </div>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Customer Previous Response Banner */}
+                              {req.customerReply && (
+                                <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs text-[#141a4a]">
+                                  <span className="font-semibold">Your Last Response: </span>
+                                  {req.customerReply}
+                                </div>
+                              )}
+
+                              {/* Feedback Banner */}
+                              {orderFeedbackByReq[req.requestId] && (
+                                <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
+                                  {orderFeedbackByReq[req.requestId]}
+                                </div>
+                              )}
+
+                              {/* Respond Back & Proceed to Payment Controls (when Quoted or Accepted) */}
+                              {(req.status === 'quoted' || req.status === 'accepted') && (
+                                <div className="space-y-3 rounded-xl border border-[#141a4a]/20 bg-white p-3.5">
+                                  <div className="flex items-center gap-2 text-xs font-semibold text-[#141a4a]">
+                                    <MessageSquare className="h-3.5 w-3.5 text-[#3a49c9]" />
+                                    Prefer this Design &amp; Quote? Respond or Proceed to Payment
+                                  </div>
+
+                                  <textarea
+                                    rows={2}
+                                    maxLength={500}
+                                    value={replyDrafts[req.requestId] || ''}
+                                    onChange={(e) =>
+                                      setReplyDrafts((prev) => ({
+                                        ...prev,
+                                        [req.requestId]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Reply to store (e.g. I love this design, please confirm delivery date or adjust finish)"
+                                    className="w-full rounded-xl border border-[#dcd8cc] bg-[#faf8f2] px-3 py-2 text-xs text-[#141a4a] outline-none focus:border-[#141a4a]"
+                                  />
+
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() =>
+                                        setProceedOrderId((cur) =>
+                                          cur === req.requestId ? null : req.requestId
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50"
+                                    >
+                                      <CreditCard className="h-3.5 w-3.5" />
+                                      {isProceedOpen
+                                        ? 'Hide Payment Options'
+                                        : 'Proceed & Start Payment'}
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() =>
+                                        handleCustomerRespondToQuote(req, 'changes_requested')
+                                      }
+                                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#141a4a] bg-white px-3.5 py-2 text-xs font-semibold text-[#141a4a] transition hover:bg-[#f4f2eb] disabled:opacity-50"
+                                    >
+                                      {isBusy ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      ) : (
+                                        <Send className="h-3.5 w-3.5" />
+                                      )}
+                                      Respond Back to Store
+                                    </button>
+                                  </div>
+
+                                  {isProceedOpen && (
+                                    <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="text-xs font-semibold text-[#141a4a]">
+                                          Select Payment Method
+                                        </span>
+                                        {typeof req.quotedPriceNgn === 'number' && (
+                                          <span className="text-xs font-bold text-emerald-900">
+                                            Total: {formatNaira(req.quotedPriceNgn)}
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <div className="grid gap-2 sm:grid-cols-3">
+                                        {(
+                                          [
+                                            { id: 'bank_transfer', label: 'Bank Transfer (₦)' },
+                                            { id: 'card', label: 'Card Payment' },
+                                            {
+                                              id: 'pay_on_delivery',
+                                              label: 'Deposit / Pay on Delivery',
+                                            },
+                                          ] as const
+                                        ).map((pm) => {
+                                          const active = selectedPayMethod === pm.id;
+                                          return (
+                                            <button
+                                              key={pm.id}
+                                              type="button"
+                                              onClick={() =>
+                                                setPaymentMethodByReq((prev) => ({
+                                                  ...prev,
+                                                  [req.requestId]: pm.id,
+                                                }))
+                                              }
+                                              className={`rounded-xl border px-3 py-2 text-left text-[11px] font-semibold transition ${
+                                                active
+                                                  ? 'border-[#141a4a] bg-[#141a4a] text-[#f7d23a]'
+                                                  : 'border-[#dcd8cc] bg-white text-[#141a4a] hover:border-[#141a4a]/40'
+                                              }`}
+                                            >
+                                              {pm.label}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => handleStartCustomerPaymentProcess(req)}
+                                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#141a4a] px-4 py-2.5 text-xs font-semibold text-[#f7d23a] transition hover:bg-[#232c75] disabled:opacity-50"
+                                      >
+                                        {isBusy ? (
+                                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        ) : (
+                                          <ArrowRight className="h-3.5 w-3.5" />
+                                        )}
+                                        Confirm Design &amp; Start Payment Process
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Active Payment Process Status & Proof Submission */}
+                              {req.status === 'payment_started' && (
+                                <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/75 p-3.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-950">
+                                      <CreditCard className="h-4 w-4 text-amber-800" />
+                                      Payment Process Active
+                                    </span>
+                                    {req.paymentReference && (
+                                      <span className="rounded-lg bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#141a4a]">
+                                        Ref: {req.paymentReference}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="grid gap-2 text-xs text-[#141a4a] sm:grid-cols-2">
+                                    <div>
+                                      <span className="text-[#555977]">Amount: </span>
+                                      <strong>
+                                        {formatNaira(req.paymentAmountNgn ?? req.quotedPriceNgn)}
+                                      </strong>
+                                    </div>
+                                    <div>
+                                      <span className="text-[#555977]">Method: </span>
+                                      <strong>
+                                        {req.paymentMethod === 'card'
+                                          ? 'Card Payment'
+                                          : req.paymentMethod === 'pay_on_delivery'
+                                            ? 'Deposit / Pay on Delivery'
+                                            : 'Bank Transfer (₦)'}
+                                      </strong>
+                                    </div>
+                                  </div>
+
+                                  {(matchedStore?.phone || matchedStore?.contactEmail) && (
+                                    <div className="rounded-lg bg-white/90 px-3 py-2 text-[11px] text-[#555977]">
+                                      Coordinate payment with{' '}
+                                      <strong className="text-[#141a4a]">{req.businessName}</strong>:
+                                      {matchedStore?.phone ? ` ${matchedStore.phone}` : ''}
+                                      {matchedStore?.phone && matchedStore?.contactEmail
+                                        ? ' · '
+                                        : ' '}
+                                      {matchedStore?.contactEmail || ''}
+                                    </div>
+                                  )}
+
+                                  {req.paymentStatus === 'proof_submitted' ? (
+                                    <div className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-[11px] font-semibold text-amber-950">
+                                      <Clock className="h-3.5 w-3.5" />
+                                      Payment sent — awaiting confirmation from {req.businessName}.
+                                    </div>
+                                  ) : (
+                                    <div className="space-y-2">
+                                      <input
+                                        type="text"
+                                        maxLength={200}
+                                        value={replyDrafts[req.requestId] || ''}
+                                        onChange={(e) =>
+                                          setReplyDrafts((prev) => ({
+                                            ...prev,
+                                            [req.requestId]: e.target.value,
+                                          }))
+                                        }
+                                        placeholder="Optional transfer reference or note for store"
+                                        className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs text-[#141a4a] outline-none focus:border-[#141a4a]"
+                                      />
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => handleCustomerMarkPaymentSent(req)}
+                                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#141a4a] px-4 py-2 text-xs font-semibold text-[#f7d23a] transition hover:bg-[#232c75] disabled:opacity-50"
+                                      >
+                                        {isBusy ? (
+                                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        ) : (
+                                          <CheckCircle2 className="h-3.5 w-3.5" />
+                                        )}
+                                        Notify Store: Payment Sent
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Paid Receipt */}
+                              {req.status === 'paid' && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs text-emerald-950">
+                                  <div className="flex items-center gap-2 font-semibold">
+                                    <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+                                    Payment Confirmed ·{' '}
+                                    {formatNaira(req.paymentAmountNgn ?? req.quotedPriceNgn)}
+                                  </div>
+                                  {req.paymentReference && (
+                                    <span className="font-mono text-[11px] font-semibold">
+                                      Ref: {req.paymentReference}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Customer Store Rating Submission */}
+                              <div className="space-y-2.5 rounded-xl border border-[#e3dfd3] bg-white p-3.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div>
+                                    <div className="text-xs font-semibold text-[#141a4a]">
+                                      Rate {req.businessName}
+                                    </div>
+                                    <div className="text-[11px] text-[#555977]">
+                                      Help other customers select top-rated Registered Stores
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    {[1, 2, 3, 4, 5].map((starVal) => {
+                                      const filled = starVal <= activeStarScore;
+                                      return (
+                                        <button
+                                          key={starVal}
+                                          type="button"
+                                          aria-label={`Rate ${starVal} star${starVal === 1 ? '' : 's'}`}
+                                          onMouseEnter={() =>
+                                            setRatingHoverMap((prev) => ({
+                                              ...prev,
+                                              [req.businessId]: starVal,
+                                            }))
+                                          }
+                                          onMouseLeave={() =>
+                                            setRatingHoverMap((prev) => {
+                                              const next = { ...prev };
+                                              delete next[req.businessId];
+                                              return next;
+                                            })
+                                          }
+                                          onClick={() =>
+                                            setRatingDraftScore((prev) => ({
+                                              ...prev,
+                                              [req.businessId]: starVal,
+                                            }))
+                                          }
+                                          className="rounded-md p-1 transition hover:scale-110"
+                                        >
+                                          <Star
+                                            className={`h-4 w-4 ${
+                                              filled
+                                                ? 'fill-[#eab32e] text-[#eab32e]'
+                                                : 'text-[#c9c3b4]'
+                                            }`}
+                                          />
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-col gap-2 sm:flex-row">
+                                  <input
+                                    type="text"
+                                    maxLength={240}
+                                    value={activeReviewDraft}
+                                    onChange={(e) =>
+                                      setRatingDraftText((prev) => ({
+                                        ...prev,
+                                        [req.businessId]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Share quick feedback on Design, pricing, or response speed (optional)"
+                                    className="flex-1 rounded-xl border border-[#dcd8cc] bg-[#faf8f2] px-3 py-1.5 text-xs text-[#141a4a] outline-none focus:border-[#141a4a]"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={ratingBusyBizId === req.businessId}
+                                    onClick={() => handleSubmitCustomerRating(req)}
+                                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#141a4a] px-3.5 py-1.5 text-xs font-semibold text-[#f7d23a] transition hover:bg-[#232c75] disabled:opacity-50"
+                                  >
+                                    {ratingBusyBizId === req.businessId ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <Star className="h-3.5 w-3.5" />
+                                    )}
+                                    {myExistingRating ? 'Update Rating' : 'Submit Rating'}
+                                  </button>
                                 </div>
                               </div>
-                            )}
-
-                            {req.businessQuoteNotes && (
-                              <div className="text-xs text-[#555977]">
-                                <span className="font-semibold text-[#141a4a]">Store Note: </span>
-                                {req.businessQuoteNotes}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -2448,6 +3143,27 @@ export const AccountAndBusinessModal: React.FC = () => {
                                   <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#f7d23a] px-2.5 py-1 text-[11px] font-semibold text-[#141a4a]">
                                     <Bell className="h-3.5 w-3.5" /> NEW CUSTOMER REQUEST
                                   </span>
+                                ) : req.status === 'paid' ? (
+                                  <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white">
+                                    <CheckCircle2 className="h-3.5 w-3.5" /> PAID
+                                    {typeof req.quotedPriceNgn === 'number'
+                                      ? ` · ${formatNaira(req.quotedPriceNgn)}`
+                                      : ''}
+                                  </span>
+                                ) : req.status === 'payment_started' ? (
+                                  <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-900">
+                                    <CreditCard className="h-3.5 w-3.5" />
+                                    {req.paymentStatus === 'proof_submitted'
+                                      ? 'PAYMENT SENT · VERIFY'
+                                      : 'PAYMENT STARTED'}
+                                    {typeof req.quotedPriceNgn === 'number'
+                                      ? ` · ${formatNaira(req.quotedPriceNgn)}`
+                                      : ''}
+                                  </span>
+                                ) : req.status === 'accepted' ? (
+                                  <span className="inline-flex items-center gap-1 rounded-lg bg-blue-100 px-2.5 py-1 text-[11px] font-semibold text-blue-900">
+                                    <CheckCircle2 className="h-3.5 w-3.5" /> CUSTOMER ACCEPTED
+                                  </span>
                                 ) : req.status === 'quoted' ? (
                                   <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-900">
                                     <CheckCircle2 className="h-3.5 w-3.5" /> QUOTED
@@ -2565,6 +3281,45 @@ export const AccountAndBusinessModal: React.FC = () => {
                               <div className="mt-3 text-xs text-[#555977]">
                                 <span className="font-semibold text-[#141a4a]">Customer Note: </span>
                                 {req.notes}
+                              </div>
+                            )}
+
+                            {/* Customer Reply & Payment Progress */}
+                            {(req.customerReply || req.customerDecision || req.paymentStatus) && (
+                              <div className="mt-3 space-y-1.5 rounded-xl border border-[#e3dfd3] bg-[#faf8f2] p-3 text-xs text-[#141a4a]">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="inline-flex items-center gap-1 font-semibold text-[#3a49c9]">
+                                    <MessageSquare className="h-3.5 w-3.5" />
+                                    {req.customerDecision === 'accepted'
+                                      ? 'Customer Accepted Design & Quote'
+                                      : 'Customer Response'}
+                                  </span>
+                                  {req.paymentReference && (
+                                    <span className="rounded bg-white px-2 py-0.5 font-mono text-[10px] font-semibold">
+                                      Ref: {req.paymentReference}
+                                    </span>
+                                  )}
+                                </div>
+                                {req.customerReply && (
+                                  <p className="text-xs text-[#141a4a]">{req.customerReply}</p>
+                                )}
+                                {req.paymentStatus && (
+                                  <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] font-semibold">
+                                    <span>
+                                      Payment:{' '}
+                                      {req.paymentStatus === 'paid'
+                                        ? 'Confirmed Paid'
+                                        : req.paymentStatus === 'proof_submitted'
+                                          ? 'Customer Marked Payment Sent'
+                                          : 'Pending Transfer / Settlement'}
+                                    </span>
+                                    {req.paymentMethod && (
+                                      <span className="text-[#555977]">
+                                        ({req.paymentMethod.replace(/_/g, ' ')})
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             )}
 
@@ -3092,7 +3847,22 @@ export const AccountAndBusinessModal: React.FC = () => {
                                       Mark Reviewed
                                     </button>
                                   )}
-                                  {req.status !== 'quoted' && (
+                                  {req.status === 'payment_started' && (
+                                    <button
+                                      type="button"
+                                      disabled={orderActionBusyId === req.requestId}
+                                      onClick={() => handleBusinessConfirmPayment(req)}
+                                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                                    >
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      {orderActionBusyId === req.requestId
+                                        ? 'Confirming…'
+                                        : 'Confirm Payment Received'}
+                                    </button>
+                                  )}
+                                  {!['quoted', 'accepted', 'payment_started', 'paid'].includes(
+                                    req.status
+                                  ) && (
                                     <button
                                       type="button"
                                       onClick={() => handleStatusChange(req.requestId, 'quoted')}

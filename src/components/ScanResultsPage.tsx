@@ -12,6 +12,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Star,
   Store,
   Trash2,
 } from 'lucide-react';
@@ -93,6 +94,7 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
   const selectedProductLine = formatSpaceProductLine(scan.roomType, activeNeed?.label);
 
   const [stores, setStores] = useState<RegisteredBusiness[]>([]);
+  const [storeRatingFilter, setStoreRatingFilter] = useState<'top' | '4plus' | '3plus' | 'all'>('top');
   const [loadingStores, setLoadingStores] = useState(false);
   const [selectedBusinessId, setSelectedBusinessId] = useState<string | null>(null);
   const [quoteNotes, setQuoteNotes] = useState('');
@@ -184,6 +186,26 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
     window.addEventListener('nuur:businesses-updated', onUpdated);
     return () => window.removeEventListener('nuur:businesses-updated', onUpdated);
   }, [loadStores]);
+
+  const displayedStores = React.useMemo(() => {
+    const filtered = stores.filter((s) => {
+      const avg = s.averageRating || 0;
+      const cnt = s.ratingCount || 0;
+      if (storeRatingFilter === '4plus') return cnt > 0 && avg >= 4;
+      if (storeRatingFilter === '3plus') return cnt > 0 && avg >= 3;
+      return true;
+    });
+    if (storeRatingFilter === 'all') {
+      return [...filtered].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    }
+    return [...filtered].sort((a, b) => {
+      const scoreDiff = (b.averageRating || 0) - (a.averageRating || 0);
+      if (scoreDiff !== 0) return scoreDiff;
+      const countDiff = (b.ratingCount || 0) - (a.ratingCount || 0);
+      if (countDiff !== 0) return countDiff;
+      return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+    });
+  }, [stores, storeRatingFilter]);
 
   const selectedBusiness =
     stores.find((s) => s.businessId === selectedBusinessId) || null;
@@ -430,35 +452,115 @@ export const ScanResultsPage: React.FC<ScanResultsPageProps> = ({
               No external stores registered yet. You can still submit your request below.
             </div>
           ) : (
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {stores.map((store) => {
-                const active = selectedBusinessId === store.businessId;
-                return (
+            <div className="mt-3 space-y-3">
+              {/* Rating Filter / Sort Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#eeece5] bg-[#faf8f2] px-3 py-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#141a4a]">
+                  <Star className="h-3.5 w-3.5 fill-[#eab32e] text-[#eab32e]" />
+                  Filter by Customer Rating:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'top', label: 'Highest Rated' },
+                      { id: '4plus', label: '4★ & Up' },
+                      { id: '3plus', label: '3★ & Up' },
+                      { id: 'all', label: 'All Stores' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setStoreRatingFilter(opt.id)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                        storeRatingFilter === opt.id
+                          ? 'bg-[#141a4a] text-[#f7d23a]'
+                          : 'bg-white text-[#555977] hover:text-[#141a4a]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {displayedStores.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#cbc5b6] bg-[#faf8f2] p-4 text-xs text-[#555977]">
+                  No stores match this rating filter yet.{' '}
                   <button
-                    key={store.businessId}
                     type="button"
-                    onClick={() => setSelectedBusinessId(store.businessId)}
-                    className={`rounded-2xl border p-4 text-left transition ${
-                      active
-                        ? 'border-[#141a4a] bg-[#f4f2eb] ring-2 ring-[#141a4a]/20'
-                        : 'border-[#dcd8cc] bg-white hover:border-[#141a4a]/40'
-                    }`}
+                    onClick={() => setStoreRatingFilter('top')}
+                    className="font-semibold text-[#141a4a] underline"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-sm font-semibold text-[#141a4a]">
-                        {store.businessName}
-                      </span>
-                      <span className="shrink-0 rounded-md bg-[#141a4a] px-2 py-0.5 text-[10px] font-semibold text-[#f7d23a]">
-                        {store.category}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex items-center gap-1 text-xs font-medium text-[#555977]">
-                      <MapPin className="h-3.5 w-3.5 text-[#9a6b06]" />
-                      {store.city}
-                    </div>
+                    Show all stores
                   </button>
-                );
-              })}
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {displayedStores.map((store) => {
+                    const active = selectedBusinessId === store.businessId;
+                    const ratingCount = store.ratingCount || 0;
+                    const avgRating = store.averageRating || 0;
+                    const topReview = store.recentReviews?.find((r) => r.review && r.review.trim().length > 0);
+                    return (
+                      <button
+                        key={store.businessId}
+                        type="button"
+                        onClick={() => setSelectedBusinessId(store.businessId)}
+                        className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition ${
+                          active
+                            ? 'border-[#141a4a] bg-[#f4f2eb] ring-2 ring-[#141a4a]/20'
+                            : 'border-[#dcd8cc] bg-white hover:border-[#141a4a]/40'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-sm font-semibold text-[#141a4a]">
+                              {store.businessName}
+                            </span>
+                            <span className="shrink-0 rounded-md bg-[#141a4a] px-2 py-0.5 text-[10px] font-semibold text-[#f7d23a]">
+                              {store.category}
+                            </span>
+                          </div>
+
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs font-medium text-[#555977]">
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5 text-[#9a6b06]" />
+                              {store.city}
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-[#141a4a]">
+                              <Star
+                                className={`h-3 w-3 ${
+                                  ratingCount > 0
+                                    ? 'fill-[#eab32e] text-[#eab32e]'
+                                    : 'text-[#9ca3af]'
+                                }`}
+                              />
+                              {ratingCount > 0
+                                ? `${avgRating.toFixed(1)} (${ratingCount} ${
+                                    ratingCount === 1 ? 'rating' : 'ratings'
+                                  })`
+                                : 'New · No ratings yet'}
+                            </span>
+                          </div>
+
+                          {store.description && (
+                            <p className="mt-1.5 line-clamp-2 text-[11px] text-[#555977]">
+                              {store.description}
+                            </p>
+                          )}
+                        </div>
+
+                        {topReview && (
+                          <div className="mt-2.5 rounded-lg border border-[#eeece5] bg-[#faf8f2] px-2.5 py-1.5 text-[10px] italic text-[#555977]">
+                            &ldquo;{topReview.review}&rdquo; — {topReview.customerName}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>

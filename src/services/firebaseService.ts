@@ -27,11 +27,15 @@ import {
   AccountType,
   BusinessCategory,
   CapturedScanPhoto,
+  CustomerDecision,
   FcmTokenRecord,
   NotificationPreferences,
+  PaymentMethod,
+  PaymentStatus,
   RegisteredBusiness,
   SpaceScanRecord,
   StoreClientRequest,
+  StoreRating,
   StoreRequestStatus,
 } from '../types/spaceScan';
 
@@ -448,11 +452,115 @@ export async function listRegisteredBusinesses(): Promise<RegisteredBusiness[]> 
   try {
     const q = query(collection(db, 'businesses'), where('status', '==', 'active'));
     const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => d.data() as RegisteredBusiness)
-      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    const businesses = snap.docs.map((d) => d.data() as RegisteredBusiness);
+
+    const ratingsByBiz = new Map<string, StoreRating[]>();
+    try {
+      const ratingsSnap = await getDocs(collection(db, 'store_ratings'));
+      ratingsSnap.docs.forEach((docSnap) => {
+        const r = docSnap.data() as StoreRating;
+        if (!r?.businessId || typeof r.rating !== 'number') return;
+        const arr = ratingsByBiz.get(r.businessId) || [];
+        arr.push(r);
+        ratingsByBiz.set(r.businessId, arr);
+      });
+    } catch {
+      // keep store listing resilient if ratings query fails temporarily
+    }
+
+    return businesses
+      .map((biz) => {
+        const list = (ratingsByBiz.get(biz.businessId) || []).sort((a, b) =>
+          (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || '')
+        );
+        const ratingCount = list.length;
+        const averageRating =
+          ratingCount > 0
+            ? Math.round((list.reduce((sum, item) => sum + item.rating, 0) / ratingCount) * 10) / 10
+            : 0;
+        return {
+          ...biz,
+          averageRating,
+          ratingCount,
+          recentReviews: list.slice(0, 3),
+        };
+      })
+      .sort((a, b) => {
+        const scoreDiff = (b.averageRating || 0) - (a.averageRating || 0);
+        if (scoreDiff !== 0) return scoreDiff;
+        const countDiff = (b.ratingCount || 0) - (a.ratingCount || 0);
+        if (countDiff !== 0) return countDiff;
+        return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+      });
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function getMyRatingsMap(
+  customerUid: string
+): Promise<Record<string, StoreRating>> {
+  const path = 'store_ratings';
+  try {
+    const q = query(collection(db, 'store_ratings'), where('customerUid', '==', customerUid));
+    const snap = await getDocs(q);
+    const out: Record<string, StoreRating> = {};
+    snap.docs.forEach((d) => {
+      const data = d.data() as StoreRating;
+      if (data?.businessId) out[data.businessId] = data;
+    });
+    return out;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function submitStoreRating(params: {
+  user: User;
+  businessId: string;
+  rating: number;
+  review?: string;
+  requestId?: string;
+}): Promise<StoreRating> {
+  const cleanBusinessId = params.businessId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const ratingId = `${cleanBusinessId}_${params.user.uid}`.slice(0, 128);
+  const path = `store_ratings/${ratingId}`;
+  const now = new Date().toISOString();
+  const boundedRating = Math.min(5, Math.max(1, Math.round(params.rating)));
+  const cleanReview = (params.review || '').trim().slice(0, 500);
+  const cleanName = (
+    params.user.displayName ||
+    params.user.email?.split('@')[0] ||
+    'noor-smart Customer'
+  ).slice(0, 120);
+
+  try {
+    const ref = doc(db, 'store_ratings', ratingId);
+    const existing = await getDoc(ref);
+    const createdAt =
+      existing.exists() && typeof existing.data()?.createdAt === 'string'
+        ? (existing.data().createdAt as string)
+        : now;
+
+    const payload: StoreRating = {
+      ratingId,
+      businessId: cleanBusinessId,
+      customerUid: params.user.uid,
+      customerName: cleanName,
+      rating: boundedRating,
+      ...(cleanReview ? { review: cleanReview } : {}),
+      ...(params.requestId ? { requestId: params.requestId.slice(0, 128) } : {}),
+      createdAt,
+      updatedAt: now,
+    };
+
+    await setDoc(ref, payload);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('nuur:businesses-updated'));
+    }
+    return payload;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
 
@@ -505,6 +613,94 @@ export async function updateStoreRequestStatus(
     await updateDoc(doc(db, 'store_requests', requestId), {
       status,
       updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function submitCustomerOrderResponse(params: {
+  requestId: string;
+  decision: CustomerDecision;
+  customerReply?: string;
+  paymentMethod?: PaymentMethod;
+  paymentAmountNgn?: number;
+  startPayment?: boolean;
+}): Promise<{ paymentReference: string | null; status: StoreRequestStatus }> {
+  const path = `store_requests/${params.requestId}`;
+  const now = new Date().toISOString();
+  const reply = (params.customerReply || '').trim().slice(0, 1000);
+  const startPayment = Boolean(params.startPayment);
+  const paymentReference = startPayment
+    ? `NOOR-${params.requestId.replace(/[^a-zA-Z0-9]/g, '').slice(-8).toUpperCase()}`
+    : null;
+  const nextStatus: StoreRequestStatus = startPayment
+    ? 'payment_started'
+    : params.decision === 'accepted'
+      ? 'accepted'
+      : 'quoted';
+
+  try {
+    const updates: Record<string, unknown> = {
+      status: nextStatus,
+      customerDecision: params.decision,
+      customerReply: reply || null,
+      customerRespondedAt: now,
+      updatedAt: now,
+    };
+
+    if (startPayment) {
+      updates.paymentStatus = 'pending_payment';
+      updates.paymentMethod = params.paymentMethod || 'bank_transfer';
+      updates.paymentReference = paymentReference;
+      updates.paymentStartedAt = now;
+      if (typeof params.paymentAmountNgn === 'number' && Number.isFinite(params.paymentAmountNgn)) {
+        updates.paymentAmountNgn = Math.max(
+          0,
+          Math.min(1000000000, Math.round(params.paymentAmountNgn))
+        );
+      }
+    }
+
+    await updateDoc(doc(db, 'store_requests', params.requestId), updates);
+    return { paymentReference, status: nextStatus };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function markCustomerPaymentProofSubmitted(
+  requestId: string,
+  note?: string
+): Promise<void> {
+  const path = `store_requests/${requestId}`;
+  const now = new Date().toISOString();
+  const cleanNote = (note || '').trim().slice(0, 1000);
+  try {
+    const updates: Record<string, unknown> = {
+      status: 'payment_started',
+      paymentStatus: 'proof_submitted' as PaymentStatus,
+      updatedAt: now,
+    };
+    if (cleanNote) {
+      updates.customerReply = cleanNote;
+      updates.customerRespondedAt = now;
+    }
+    await updateDoc(doc(db, 'store_requests', requestId), updates);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function confirmBusinessPaymentReceived(requestId: string): Promise<void> {
+  const path = `store_requests/${requestId}`;
+  const now = new Date().toISOString();
+  try {
+    await updateDoc(doc(db, 'store_requests', requestId), {
+      status: 'paid',
+      paymentStatus: 'paid',
+      paidAt: now,
+      updatedAt: now,
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);

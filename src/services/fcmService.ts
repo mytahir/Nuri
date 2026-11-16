@@ -588,3 +588,22 @@ export async function notifyCustomerOnOrderStatus(params: {
     body: `Status changed to "${params.statusLabel}". Open noor-smart to check progress.`,
   });
 }
+
+export async function notifyBusinessOnCustomerResponse(params: {
+  user: User;
+  businessId: string;
+  customerName: string;
+  requestId: string;
+  roomType: string;
+  title: string;
+  body: string;
+}): Promise<DispatchPushResult> {
+  return postNotificationDispatch(params.user, '/api/notifications/send', {
+    targetUid: params.businessId,
+    targetRole: 'business',
+    notificationType: 'order_status',
+    requestId: params.requestId,
+    title: params.title,
+    body: params.body,
+  });
+}
