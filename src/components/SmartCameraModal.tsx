@@ -6,6 +6,7 @@ import {
   Eye,
   FolderOpen,
   Grid3X3,
+  Loader2,
   Lock,
   Pause,
   Play,
@@ -119,6 +120,8 @@ export const SmartCameraModal: React.FC = () => {
   // Guided Multi-Angle Captures
   const [activeAreaIdx, setActiveAreaIdx] = useState(0);
   const [photos, setPhotos] = useState<CapturedScanPhoto[]>([]);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [captureFlash, setCaptureFlash] = useState(false);
   const [showPrivacyConfirm, setShowPrivacyConfirm] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
 
@@ -794,7 +797,8 @@ export const SmartCameraModal: React.FC = () => {
     setOverlayMode((prev) => (prev === 'grid' ? 'live' : 'grid'));
   };
 
-  const handleCapture = () => {
+  const handleCapture = async () => {
+    if (isCapturing) return;
     const activeUser = user || auth.currentUser;
     if (!activeUser) {
       setCaptureWarning('Please sign in to capture photos');
@@ -809,35 +813,57 @@ export const SmartCameraModal: React.FC = () => {
     if (scanRunState === 'ready') {
       setScanRunState('scanning');
     }
-    const rect = viewportRef.current?.getBoundingClientRect();
-    const captured = captureCompressedPhotoFromVideo(
-      video,
-      currentArea,
-      rect && zoomLevel > 1.01
-        ? {
-            zoom: zoomLevel,
-            panX: panOffset.x,
-            panY: panOffset.y,
-            viewportWidth: rect.width,
-            viewportHeight: rect.height,
-          }
-        : undefined
+
+    setIsCapturing(true);
+    setCaptureFlash(true);
+    window.setTimeout(() => setCaptureFlash(false), 160);
+
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => window.setTimeout(resolve, 260))
     );
-    if (!captured) return;
 
-    setPhotos((prev) => [...prev, captured]);
-    if (captured.blurStatus === 'blurry') {
-      setCaptureWarning('Slightly blurry — hold steady');
-    } else if (captured.lightingStatus === 'low') {
-      setCaptureWarning('Low lighting');
-    } else {
-      setCaptureWarning(null);
-    }
+    try {
+      const rect = viewportRef.current?.getBoundingClientRect();
+      const captured = captureCompressedPhotoFromVideo(
+        video,
+        currentArea,
+        rect && zoomLevel > 1.01
+          ? {
+              zoom: zoomLevel,
+              panX: panOffset.x,
+              panY: panOffset.y,
+              viewportWidth: rect.width,
+              viewportHeight: rect.height,
+            }
+          : undefined
+      );
+      if (!captured) {
+        setCaptureWarning('Could not capture frame — try again');
+        return;
+      }
 
-    const updatedSet = new Set([...capturedAreaIds, currentArea.id]);
-    const nextUncaptured = SCAN_AREA_GUIDANCE.findIndex((g) => !updatedSet.has(g.id));
-    if (nextUncaptured !== -1) {
-      setActiveAreaIdx(nextUncaptured);
+      setPhotos((prev) => [...prev, captured]);
+      if (captured.blurStatus === 'blurry') {
+        setCaptureWarning('Captured (slightly blurry — hold steady)');
+      } else if (captured.lightingStatus === 'low') {
+        setCaptureWarning('Captured (low lighting)');
+      } else {
+        setCaptureWarning(null);
+        setSavedLiveToast(`Captured ${currentArea.label}`);
+        window.setTimeout(() => {
+          setSavedLiveToast((cur) =>
+            cur === `Captured ${currentArea.label}` ? null : cur
+          );
+        }, 1600);
+      }
+
+      const updatedSet = new Set([...capturedAreaIds, currentArea.id]);
+      const nextUncaptured = SCAN_AREA_GUIDANCE.findIndex((g) => !updatedSet.has(g.id));
+      if (nextUncaptured !== -1) {
+        setActiveAreaIdx(nextUncaptured);
+      }
+    } finally {
+      setIsCapturing(false);
     }
   };
 
@@ -1139,6 +1165,21 @@ export const SmartCameraModal: React.FC = () => {
             }}
             className="absolute inset-0 h-full w-full object-cover will-change-transform"
           />
+
+          {/* Camera Shutter Flash Feedback */}
+          {captureFlash && (
+            <div className="pointer-events-none absolute inset-0 z-20 bg-white/65 transition-opacity duration-150" />
+          )}
+
+          {/* Capturing Loader Pill */}
+          {isCapturing && (
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+              <div className="inline-flex items-center gap-2 rounded-full bg-black/75 px-4 py-2 text-xs font-semibold text-[#f7d23a] shadow-xl backdrop-blur-md">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Capturing photo…
+              </div>
+            </div>
+          )}
 
           {/* Grid View Overlay */}
           {permission === 'granted' && overlayMode === 'grid' && (
@@ -1718,16 +1759,22 @@ export const SmartCameraModal: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCapture}
-                disabled={permission !== 'granted' || scanRunState === 'paused'}
-                aria-label={user ? 'Capture' : 'Sign in required to capture'}
-                title={user ? 'Capture' : 'Sign in required to capture'}
-                className={`relative flex h-16 w-16 items-center justify-center rounded-full border-4 shadow-xl transition active:scale-95 disabled:opacity-45 ${
+                disabled={permission !== 'granted' || scanRunState === 'paused' || isCapturing}
+                aria-label={isCapturing ? 'Capturing photo' : user ? 'Capture' : 'Sign in required to capture'}
+                title={isCapturing ? 'Capturing photo…' : user ? 'Capture' : 'Sign in required to capture'}
+                className={`relative flex h-16 w-16 items-center justify-center rounded-full border-4 shadow-xl transition active:scale-95 disabled:opacity-65 ${
                   user
                     ? 'border-[#f7d23a] bg-white text-[#141a4a] hover:scale-105'
                     : 'border-white/50 bg-white/75 text-[#141a4a]/70'
                 }`}
               >
-                {user ? <Camera className="h-6 w-6" /> : <Lock className="h-6 w-6" />}
+                {isCapturing ? (
+                  <Loader2 className="h-6 w-6 animate-spin text-[#141a4a]" />
+                ) : user ? (
+                  <Camera className="h-6 w-6" />
+                ) : (
+                  <Lock className="h-6 w-6" />
+                )}
               </button>
 
               <button
